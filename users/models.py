@@ -11,7 +11,7 @@ class User(AbstractUser):
     """
 
     ROLE_CHOICES = [
-        ('doctor', 'Doctor'),
+        ('doctor', 'Doctor')
     ]
 
     email = models.EmailField(unique=True)

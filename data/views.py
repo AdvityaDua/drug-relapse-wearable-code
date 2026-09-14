@@ -213,6 +213,11 @@ class SensorUploadView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        if request.query_params.get('clear') == 'true':
+            from .models import SensorReading
+            deleted_count, _ = SensorReading.objects.filter(collection_day=collection_day).delete()
+            print(f"Cleared {deleted_count} existing readings for collection day {collection_day.pk}")
+
         created = serializer.save()
 
         return Response(
@@ -313,4 +318,34 @@ class SensorLatestView(APIView):
             )
 
         serializer = SensorReadingSerializer(latest)
+        return Response(serializer.data)
+
+class CollectionDayDownloadView(APIView):
+    """
+    GET /api/data/patients/<patient_id>/days/<pk>/download/
+
+    Returns all sensor readings for a specific collection day.
+    Useful for offline caching in the mobile app.
+    Requires: Authorization: Bearer <access_token>
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, patient_id, pk):
+        patient = get_patient_for_doctor(request.user, patient_id)
+        if patient is None:
+            return Response(
+                {'message': 'Patient not found.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        try:
+            day = DataCollectionDay.objects.get(patient=patient, pk=pk)
+        except DataCollectionDay.DoesNotExist:
+            return Response(
+                {'message': 'Collection day not found.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        readings = SensorReading.objects.filter(collection_day=day).order_by('time')
+        serializer = SensorReadingSerializer(readings, many=True)
         return Response(serializer.data)

@@ -92,129 +92,18 @@ class SensorReading(models.Model):
         help_text="Boolean flag: 1=reliable SpO2, 0=unreliable",
     )
 
-    # ── BNO055 Euler Angles ───────────────────────────────────────────
-    bno055_euler_heading = models.FloatField(
-        blank=True, null=True,
-        help_text="Euler angle heading (yaw) in degrees",
-    )
-    bno055_euler_roll = models.FloatField(
-        blank=True, null=True,
-        help_text="Euler angle roll in degrees",
-    )
-    bno055_euler_pitch = models.FloatField(
-        blank=True, null=True,
-        help_text="Euler angle pitch in degrees",
-    )
+    # ── LSM6DSOX Accelerometer (m/s²) ─────────────────────────────────
+    lsm6dsox_accel_x = models.FloatField(blank=True, null=True, help_text="Acceleration X")
+    lsm6dsox_accel_y = models.FloatField(blank=True, null=True, help_text="Acceleration Y")
+    lsm6dsox_accel_z = models.FloatField(blank=True, null=True, help_text="Acceleration Z")
 
-    # ── BNO055 Quaternion ─────────────────────────────────────────────
-    bno055_quat_w = models.FloatField(
-        blank=True, null=True,
-        help_text="Quaternion W component",
-    )
-    bno055_quat_x = models.FloatField(
-        blank=True, null=True,
-        help_text="Quaternion X component",
-    )
-    bno055_quat_y = models.FloatField(
-        blank=True, null=True,
-        help_text="Quaternion Y component",
-    )
-    bno055_quat_z = models.FloatField(
-        blank=True, null=True,
-        help_text="Quaternion Z component",
-    )
+    # ── LSM6DSOX Gyroscope (degrees/second) ───────────────────────────
+    lsm6dsox_gyro_x = models.FloatField(blank=True, null=True, help_text="Angular velocity X")
+    lsm6dsox_gyro_y = models.FloatField(blank=True, null=True, help_text="Angular velocity Y")
+    lsm6dsox_gyro_z = models.FloatField(blank=True, null=True, help_text="Angular velocity Z")
 
-    # ── BNO055 Linear Acceleration (m/s²) ─────────────────────────────
-    bno055_linear_x = models.FloatField(
-        blank=True, null=True,
-        help_text="Linear acceleration X excluding gravity",
-    )
-    bno055_linear_y = models.FloatField(
-        blank=True, null=True,
-        help_text="Linear acceleration Y excluding gravity",
-    )
-    bno055_linear_z = models.FloatField(
-        blank=True, null=True,
-        help_text="Linear acceleration Z excluding gravity",
-    )
-
-    # ── BNO055 Gravity Vector (m/s²) ──────────────────────────────────
-    bno055_gravity_x = models.FloatField(
-        blank=True, null=True,
-        help_text="Gravity vector X",
-    )
-    bno055_gravity_y = models.FloatField(
-        blank=True, null=True,
-        help_text="Gravity vector Y",
-    )
-    bno055_gravity_z = models.FloatField(
-        blank=True, null=True,
-        help_text="Gravity vector Z",
-    )
-
-    # ── BNO055 Raw Acceleration (m/s²) ────────────────────────────────
-    bno055_accel_x = models.FloatField(
-        blank=True, null=True,
-        help_text="Raw acceleration X including gravity",
-    )
-    bno055_accel_y = models.FloatField(
-        blank=True, null=True,
-        help_text="Raw acceleration Y including gravity",
-    )
-    bno055_accel_z = models.FloatField(
-        blank=True, null=True,
-        help_text="Raw acceleration Z including gravity",
-    )
-
-    # ── BNO055 Gyroscope (degrees/second) ─────────────────────────────
-    bno055_gyro_x = models.FloatField(
-        blank=True, null=True,
-        help_text="Angular velocity X",
-    )
-    bno055_gyro_y = models.FloatField(
-        blank=True, null=True,
-        help_text="Angular velocity Y",
-    )
-    bno055_gyro_z = models.FloatField(
-        blank=True, null=True,
-        help_text="Angular velocity Z",
-    )
-
-    # ── BNO055 Magnetometer (microteslas) ─────────────────────────────
-    bno055_mag_x = models.FloatField(
-        blank=True, null=True,
-        help_text="Magnetic field X",
-    )
-    bno055_mag_y = models.FloatField(
-        blank=True, null=True,
-        help_text="Magnetic field Y",
-    )
-    bno055_mag_z = models.FloatField(
-        blank=True, null=True,
-        help_text="Magnetic field Z",
-    )
-
-    # ── BNO055 Temperature & Calibration ──────────────────────────────
-    bno055_temp = models.SmallIntegerField(
-        blank=True, null=True,
-        help_text="IMU chip temperature in Celsius",
-    )
-    bno055_calib_sys = models.SmallIntegerField(
-        blank=True, null=True,
-        help_text="System calibration status (0-3)",
-    )
-    bno055_calib_gyro = models.SmallIntegerField(
-        blank=True, null=True,
-        help_text="Gyroscope calibration status (0-3)",
-    )
-    bno055_calib_accel = models.SmallIntegerField(
-        blank=True, null=True,
-        help_text="Accelerometer calibration status (0-3)",
-    )
-    bno055_calib_mag = models.SmallIntegerField(
-        blank=True, null=True,
-        help_text="Magnetometer calibration status (0-3)",
-    )
+    # ── LSM6DSOX Temperature ──────────────────────────────────────────
+    lsm6dsox_temp = models.FloatField(blank=True, null=True, help_text="IMU temperature in Celsius")
 
     # ── Sync Metadata ─────────────────────────────────────────────────
     synced_at = models.DateTimeField(
@@ -224,13 +113,6 @@ class SensorReading(models.Model):
 
     class Meta:
         db_table = 'sensor_readings'
-        # Prevent duplicate readings for the same collection day at the same timestamp
-        constraints = [
-            models.UniqueConstraint(
-                fields=['collection_day', 'time'],
-                name='unique_reading_per_day_timestamp',
-            ),
-        ]
         indexes = [
             models.Index(fields=['collection_day', 'time'], name='idx_collection_day_time'),
             models.Index(fields=['time'], name='idx_time'),
