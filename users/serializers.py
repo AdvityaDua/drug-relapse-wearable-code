@@ -111,22 +111,16 @@ class UserProfileSerializer(serializers.ModelSerializer):
 class PatientSerializer(serializers.ModelSerializer):
     """
     Full CRUD serializer for Patient records.
-    The authenticated doctor is automatically added to the patient's doctors.
     """
-
-    doctors = serializers.PrimaryKeyRelatedField(
-        many=True,
-        read_only=True,
-    )
 
     class Meta:
         model = Patient
         fields = [
-            'id', 'doctors', 'name', 'date_of_birth', 'gender',
+            'id', 'name', 'date_of_birth', 'gender',
             'device_id', 'substance_type', 'diagnosis_notes', 'notes',
             'is_active', 'created_at', 'updated_at',
         ]
-        read_only_fields = ['id', 'doctors', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'created_at', 'updated_at']
 
 
 class TokenPairSerializer(serializers.Serializer):
@@ -177,6 +171,27 @@ class ResetPasswordSerializer(serializers.Serializer):
 
     email = serializers.EmailField()
     code = serializers.CharField(max_length=6, min_length=6)
+    new_password = serializers.CharField(
+        write_only=True,
+        min_length=8,
+        validators=[validate_password],
+    )
+    new_password_confirm = serializers.CharField(write_only=True, min_length=8)
+
+    def validate(self, attrs):
+        if attrs['new_password'] != attrs['new_password_confirm']:
+            raise serializers.ValidationError(
+                {"new_password_confirm": "Passwords do not match."}
+            )
+        return attrs
+
+
+class ChangePasswordSerializer(serializers.Serializer):
+    """
+    Changes the password for an authenticated user.
+    """
+
+    old_password = serializers.CharField(write_only=True)
     new_password = serializers.CharField(
         write_only=True,
         min_length=8,

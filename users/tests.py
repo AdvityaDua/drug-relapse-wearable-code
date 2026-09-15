@@ -185,8 +185,6 @@ class PatientCRUDTests(TestCase):
         self.assertEqual(response.data['name'], 'John Doe')
         self.assertEqual(response.data['gender'], 'male')
         self.assertEqual(response.data['substance_type'], 'opioids')
-        # Doctor should be auto-assigned
-        self.assertIn(self.doctor.pk, response.data['doctors'])
 
     def test_create_patient_minimal(self):
         """Doctor can create a patient with only the required name field."""
@@ -197,18 +195,17 @@ class PatientCRUDTests(TestCase):
         self.assertTrue(response.data['is_active'])
 
     def test_list_patients(self):
-        """Doctor can list their patients."""
-        # Create two patients
-        Patient.objects.create(name='Patient A').doctors.add(self.doctor)
-        Patient.objects.create(name='Patient B').doctors.add(self.doctor)
-        # Create a patient for another doctor (should NOT appear)
-        Patient.objects.create(name='Patient C').doctors.add(self.other_doctor)
+        """Doctor can list all patients."""
+        # Create patients
+        Patient.objects.create(name='Patient A')
+        Patient.objects.create(name='Patient B')
+        Patient.objects.create(name='Patient C')
 
         response = self.client.get(self.patients_url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.data), 2)
+        self.assertEqual(len(response.data), 3)
         names = {p['name'] for p in response.data}
-        self.assertEqual(names, {'Patient A', 'Patient B'})
+        self.assertEqual(names, {'Patient A', 'Patient B', 'Patient C'})
 
     def test_get_patient_detail(self):
         """Doctor can retrieve a specific patient's details."""
@@ -217,7 +214,6 @@ class PatientCRUDTests(TestCase):
             gender='male',
             substance_type='alcohol',
         )
-        patient.doctors.add(self.doctor)
 
         response = self.client.get(f'{self.patients_url}{patient.pk}/')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -227,7 +223,6 @@ class PatientCRUDTests(TestCase):
     def test_update_patient(self):
         """Doctor can update a patient's details."""
         patient = Patient.objects.create(name='John Doe')
-        patient.doctors.add(self.doctor)
 
         data = {
             'substance_type': 'cannabis',
@@ -241,7 +236,6 @@ class PatientCRUDTests(TestCase):
     def test_soft_delete_patient(self):
         """DELETE soft-deletes a patient (sets is_active=False)."""
         patient = Patient.objects.create(name='John Doe')
-        patient.doctors.add(self.doctor)
 
         response = self.client.delete(f'{self.patients_url}{patient.pk}/')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -253,9 +247,7 @@ class PatientCRUDTests(TestCase):
     def test_soft_deleted_hidden_by_default(self):
         """Soft-deleted patients are hidden from default list."""
         active = Patient.objects.create(name='Active')
-        active.doctors.add(self.doctor)
         inactive = Patient.objects.create(name='Inactive', is_active=False)
-        inactive.doctors.add(self.doctor)
 
         response = self.client.get(self.patients_url)
         self.assertEqual(len(response.data), 1)
@@ -264,33 +256,12 @@ class PatientCRUDTests(TestCase):
     def test_include_inactive_param(self):
         """?include_inactive=true shows all patients including soft-deleted."""
         active = Patient.objects.create(name='Active')
-        active.doctors.add(self.doctor)
         inactive = Patient.objects.create(name='Inactive', is_active=False)
-        inactive.doctors.add(self.doctor)
 
         response = self.client.get(f'{self.patients_url}?include_inactive=true')
         self.assertEqual(len(response.data), 2)
 
-    def test_cannot_access_other_doctors_patient(self):
-        """Doctor cannot access a patient that belongs to another doctor."""
-        patient = Patient.objects.create(name='Not My Patient')
-        patient.doctors.add(self.other_doctor)
 
-        response = self.client.get(f'{self.patients_url}{patient.pk}/')
-        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
-
-    def test_multi_doctor_patient(self):
-        """A patient can belong to multiple doctors."""
-        patient = Patient.objects.create(name='Shared Patient')
-        patient.doctors.add(self.doctor, self.other_doctor)
-
-        # Both doctors should be able to see the patient
-        response = self.client.get(f'{self.patients_url}{patient.pk}/')
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-
-        self.client.force_authenticate(user=self.other_doctor)
-        response = self.client.get(f'{self.patients_url}{patient.pk}/')
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
 
     def test_unauthenticated_access(self):
         """Patient endpoints require authentication."""

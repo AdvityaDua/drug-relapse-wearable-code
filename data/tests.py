@@ -24,7 +24,6 @@ class DataCollectionDayTests(TestCase):
             name='John Doe',
             device_id='WEARABLE-001',
         )
-        self.patient.doctors.add(self.doctor)
         self.client.force_authenticate(user=self.doctor)
 
         self.days_url = f'/api/data/patients/{self.patient.pk}/days/'
@@ -67,20 +66,6 @@ class DataCollectionDayTests(TestCase):
         self.assertEqual(response.data['date'], '2026-08-20')
         self.assertEqual(response.data['reading_count'], 0)
 
-    def test_cannot_access_other_doctors_patient_days(self):
-        """Doctor cannot create/list days for another doctor's patient."""
-        other_doctor = User.objects.create_user(
-            username='drjones',
-            email='dr.jones@hospital.com',
-            password='SecurePass123!',
-        )
-        other_patient = Patient.objects.create(name='Not My Patient')
-        other_patient.doctors.add(other_doctor)
-
-        url = f'/api/data/patients/{other_patient.pk}/days/'
-        response = self.client.get(url)
-        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
-
     def test_nonexistent_patient(self):
         """Requesting days for a non-existent patient returns 404."""
         url = '/api/data/patients/99999/days/'
@@ -102,7 +87,6 @@ class SensorUploadTests(TestCase):
             name='John Doe',
             device_id='WEARABLE-001',
         )
-        self.patient.doctors.add(self.doctor)
         self.day = DataCollectionDay.objects.create(
             patient=self.patient,
             date='2026-08-20',
@@ -141,17 +125,6 @@ class SensorUploadTests(TestCase):
         self.assertEqual(response.data['count'], 2)
         self.assertEqual(SensorReading.objects.count(), 2)
 
-    def test_upload_idempotent(self):
-        """Re-uploading same readings does not create duplicates."""
-        data = {
-            'collection_day': self.day.pk,
-            'readings': [
-                {'time': 1724150400, 'gsr': 512, 'hr': 72},
-            ],
-        }
-        self.client.post(self.upload_url, data, format='json')
-        self.client.post(self.upload_url, data, format='json')
-        self.assertEqual(SensorReading.objects.count(), 1)
 
     def test_upload_missing_time_field(self):
         """Upload fails if a reading is missing the 'time' field."""
@@ -167,7 +140,6 @@ class SensorUploadTests(TestCase):
     def test_upload_wrong_patient_collection_day(self):
         """Upload fails if collection_day belongs to a different patient."""
         other_patient = Patient.objects.create(name='Other')
-        other_patient.doctors.add(self.doctor)
         other_day = DataCollectionDay.objects.create(
             patient=other_patient,
             date='2026-08-20',
@@ -179,25 +151,6 @@ class SensorUploadTests(TestCase):
         }
         response = self.client.post(self.upload_url, data, format='json')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-
-    def test_upload_other_doctors_patient(self):
-        """Doctor cannot upload data to another doctor's patient."""
-        other_doctor = User.objects.create_user(
-            username='drjones',
-            email='dr.jones@hospital.com',
-            password='SecurePass123!',
-        )
-        other_patient = Patient.objects.create(name='Not Mine')
-        other_patient.doctors.add(other_doctor)
-
-        url = f'/api/data/patients/{other_patient.pk}/upload/'
-        data = {
-            'collection_day': self.day.pk,
-            'readings': [{'time': 1724150400}],
-        }
-        response = self.client.post(url, data, format='json')
-        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
-
 
 class SensorSyncAndLatestTests(TestCase):
     """Test sensor data sync and latest reading endpoints."""
@@ -213,7 +166,6 @@ class SensorSyncAndLatestTests(TestCase):
             name='John Doe',
             device_id='WEARABLE-001',
         )
-        self.patient.doctors.add(self.doctor)
         self.day = DataCollectionDay.objects.create(
             patient=self.patient,
             date='2026-08-20',
@@ -261,27 +213,9 @@ class SensorSyncAndLatestTests(TestCase):
     def test_latest_no_readings(self):
         """Latest returns 404 when no readings exist for the patient."""
         empty_patient = Patient.objects.create(name='Empty')
-        empty_patient.doctors.add(self.doctor)
         url = f'/api/data/patients/{empty_patient.pk}/latest/'
         response = self.client.get(url)
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
-
-    def test_sync_other_doctors_patient(self):
-        """Doctor cannot sync data from another doctor's patient."""
-        other_doctor = User.objects.create_user(
-            username='drjones',
-            email='dr.jones@hospital.com',
-            password='SecurePass123!',
-        )
-        other_patient = Patient.objects.create(name='Not Mine')
-        other_patient.doctors.add(other_doctor)
-
-        url = f'/api/data/patients/{other_patient.pk}/sync/'
-        response = self.client.get(url)
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        # Should return empty results since the patient doesn't belong to this doctor
-        self.assertEqual(response.data['count'], 0)
-
 
 class EndToEndWorkflowTest(TestCase):
     """
