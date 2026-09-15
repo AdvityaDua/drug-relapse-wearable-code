@@ -67,11 +67,7 @@ class Patient(models.Model):
         ('other', 'Other'),
     ]
 
-    doctors = models.ManyToManyField(
-        settings.AUTH_USER_MODEL,
-        related_name='patients',
-        help_text="Doctors managing this patient",
-    )
+
     name = models.CharField(
         max_length=255,
         help_text="Patient's full name",

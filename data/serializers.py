@@ -69,17 +69,11 @@ class BulkSensorUploadSerializer(serializers.Serializer):
     )
 
     def validate_collection_day(self, value):
-        """Ensure the collection day exists and its patient belongs to the authenticated doctor."""
-        doctor = self.context['request'].user
+        """Ensure the collection day exists."""
         try:
-            day = DataCollectionDay.objects.get(
-                pk=value,
-                patient__doctors=doctor,
-            )
+            day = DataCollectionDay.objects.get(pk=value)
         except DataCollectionDay.DoesNotExist:
-            raise serializers.ValidationError(
-                "Collection day not found or its patient does not belong to you."
-            )
+            raise serializers.ValidationError("Collection day not found.")
         return day
 
     def validate_readings(self, readings):

@@ -22,6 +22,7 @@ from .serializers import (
     ForgotPasswordSerializer,
     VerifyOTPSerializer,
     ResetPasswordSerializer,
+    ChangePasswordSerializer,
 )
 
 User = get_user_model()
@@ -134,6 +135,16 @@ class ProfileView(APIView):
         serializer.save()
         return Response(serializer.data)
 
+    def delete(self, request):
+        """Soft-delete the authenticated user's account."""
+        user = request.user
+        user.is_active = False
+        user.save(update_fields=['is_active', 'updated_at'])
+        return Response(
+            {'message': 'Account deactivated successfully.'},
+            status=status.HTTP_200_OK,
+        )
+
 
 class PatientListCreateView(APIView):
     """
@@ -163,7 +174,7 @@ class PatientListCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        patients = Patient.objects.filter(doctors=request.user)
+        patients = Patient.objects.all()
 
         include_inactive = request.query_params.get('include_inactive', '').lower()
         if include_inactive != 'true':
@@ -177,10 +188,7 @@ class PatientListCreateView(APIView):
         serializer.is_valid(raise_exception=True)
         patient = serializer.save()
 
-        # Automatically add the creating doctor to the patient's doctors
-        patient.doctors.add(request.user)
-
-        # Re-serialize to include the doctor in the response
+        # Re-serialize to include the data in the response
         response_serializer = PatientSerializer(patient)
         return Response(response_serializer.data, status=status.HTTP_201_CREATED)
 
@@ -199,9 +207,9 @@ class PatientDetailView(APIView):
     permission_classes = [IsAuthenticated]
 
     def _get_patient(self, request, pk):
-        """Helper to get a patient that belongs to the authenticated doctor."""
+        """Helper to get a patient."""
         try:
-            return Patient.objects.filter(doctors=request.user).get(pk=pk)
+            return Patient.objects.get(pk=pk)
         except Patient.DoesNotExist:
             return None
 
@@ -403,6 +411,37 @@ class ResetPasswordView(APIView):
 
         return Response(
             {'message': 'Password reset successfully.'},
+            status=status.HTTP_200_OK,
+        )
+
+
+class ChangePasswordView(APIView):
+    """
+    POST /api/auth/change-password/
+
+    Change the password for an authenticated user.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = ChangePasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        user = request.user
+        old_password = serializer.validated_data['old_password']
+        new_password = serializer.validated_data['new_password']
+
+        if not user.check_password(old_password):
+            return Response(
+                {'old_password': ['Incorrect old password.']},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user.set_password(new_password)
+        user.save(update_fields=['password'])
+
+        return Response(
+            {'message': 'Password changed successfully.'},
             status=status.HTTP_200_OK,
         )
 

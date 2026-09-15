@@ -15,13 +15,12 @@ from .serializers import (
 )
 
 
-def get_patient_for_doctor(doctor, patient_id):
+def get_patient(patient_id):
     """
-    Helper: retrieve a Patient by ID, ensuring the authenticated doctor
-    is in the patient's doctors M2M set. Returns None if not found.
+    Helper: retrieve an active Patient by ID. Returns None if not found.
     """
     try:
-        return Patient.objects.filter(doctors=doctor, is_active=True).get(pk=patient_id)
+        return Patient.objects.filter(is_active=True).get(pk=patient_id)
     except Patient.DoesNotExist:
         return None
 
@@ -52,7 +51,7 @@ class DataCollectionDayView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, patient_id):
-        patient = get_patient_for_doctor(request.user, patient_id)
+        patient = get_patient(patient_id)
         if patient is None:
             return Response(
                 {'message': 'Patient not found.'},
@@ -88,7 +87,7 @@ class DataCollectionDayView(APIView):
         )
 
     def get(self, request, patient_id):
-        patient = get_patient_for_doctor(request.user, patient_id)
+        patient = get_patient(patient_id)
         if patient is None:
             return Response(
                 {'message': 'Patient not found.'},
@@ -133,7 +132,7 @@ class DataCollectionDayDetailView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, patient_id, pk):
-        patient = get_patient_for_doctor(request.user, patient_id)
+        patient = get_patient(patient_id)
         if patient is None:
             return Response(
                 {'message': 'Patient not found.'},
@@ -192,7 +191,7 @@ class SensorUploadView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, patient_id):
-        patient = get_patient_for_doctor(request.user, patient_id)
+        patient = get_patient(patient_id)
         if patient is None:
             return Response(
                 {'message': 'Patient not found.'},
@@ -257,7 +256,7 @@ class SensorSyncView(ListAPIView):
 
     def get_queryset(self):
         patient_id = self.kwargs['patient_id']
-        patient = get_patient_for_doctor(self.request.user, patient_id)
+        patient = get_patient(patient_id)
 
         if patient is None:
             return SensorReading.objects.none()
@@ -297,7 +296,7 @@ class SensorLatestView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, patient_id):
-        patient = get_patient_for_doctor(request.user, patient_id)
+        patient = get_patient(patient_id)
         if patient is None:
             return Response(
                 {'message': 'Patient not found.'},
@@ -331,7 +330,7 @@ class CollectionDayDownloadView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, patient_id, pk):
-        patient = get_patient_for_doctor(request.user, patient_id)
+        patient = get_patient(patient_id)
         if patient is None:
             return Response(
                 {'message': 'Patient not found.'},
