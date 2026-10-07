@@ -14,3 +14,7 @@ sdkconfig.*
 build/
 *.bin
 *.elf
+
+# Documents
+*.pdf
+*.docx

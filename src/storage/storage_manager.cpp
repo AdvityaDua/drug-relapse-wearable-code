@@ -17,7 +17,7 @@
 static const char *TAG = "StorageManager";
 static const char *BASE_PATH = "/littlefs";
 static const char *FILE_PATH = "/littlefs/data.csv";
-static const char *CSV_HEADER = "Timestamp,GSR,BodyTemp,HeartRate,HRValid,SpO2,SpO2Valid,EulerHeading,EulerRoll,EulerPitch,QuatW,QuatX,QuatY,QuatZ,LinearAccelX,LinearAccelY,LinearAccelZ,GravityX,GravityY,GravityZ,AccelX,AccelY,AccelZ,GyroX,GyroY,GyroZ,MagX,MagY,MagZ,BNOTemp,CalibSys,CalibGyro,CalibAccel,CalibMag";
+static const char *CSV_HEADER = "Timestamp,GSR,BodyTemp,HeartRate,HRValid,SpO2,SpO2Valid,AccelX,AccelY,AccelZ,GyroX,GyroY,GyroZ,IMUTemp,IsMoving";
 
 namespace StorageManager {
 bool init() {

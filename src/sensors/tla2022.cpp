@@ -42,26 +42,39 @@ namespace TLA2022
     }
 
     int16_t readGSR() {
-        // We will replicate the 8-tap FIR filter (moving sum of 8 samples)
+        // 8-tap FIR filter (moving sum of 8 samples)
         int32_t gsr_sum = 0;
+        int validSamples = 0;
 
         for (int i = 0; i < 8; i++) {
             // Trigger a single-shot conversion
-            // 0x8903 = 1000 1001 0000 0011
-            write_reg(0x01, 0x8903);
+            // 0x8903 = OS=1, MODE=Single, PGA=+/-0.512V, DR=128SPS
+            if (write_reg(0x01, 0x8903) != ESP_OK) {
+                ESP_LOGW(TAG, "Failed to trigger conversion %d", i);
+                continue;
+            }
 
             // 128 SPS = 7.8ms per sample. Wait 9ms to ensure it's ready.
             vTaskDelay(pdMS_TO_TICKS(9));
 
             // Read conversion register
             uint16_t result = 0;
-            read_reg(0x00, &result);
-
-            // 12-bit signed, left aligned, so right shift by 4.
-            int16_t val = (int16_t)result >> 4;
-            gsr_sum += val;
+            if (read_reg(0x00, &result) == ESP_OK) {
+                // 12-bit signed, left aligned, so right shift by 4.
+                int16_t val = (int16_t)result >> 4;
+                gsr_sum += val;
+                validSamples++;
+            } else {
+                ESP_LOGW(TAG, "Failed to read conversion %d", i);
+            }
         }
 
-        return (int16_t)gsr_sum;
+        if (validSamples == 0) {
+            ESP_LOGE(TAG, "All 8 GSR samples failed!");
+            return 0;
+        }
+
+        // Scale to maintain expected range if some samples were lost
+        return (int16_t)(gsr_sum * 8 / validSamples);
     }
 }

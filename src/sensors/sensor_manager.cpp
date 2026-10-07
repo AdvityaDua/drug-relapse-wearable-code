@@ -1,5 +1,5 @@
 #include "sensor_manager.h"
-#include "max30102.h"
+#include "max30101.h"
 #include "lsm6dsox.h"
 #include "tla2022.h"
 #include "max30205.h"
@@ -10,14 +10,22 @@
 #include "driver/i2c.h"
 #include "driver/gpio.h"
 #include <cstring>
-
+#include <cmath>
 static const char* TAG = "SensorManager";
 
 namespace SensorManager
 {
+    static bool isPoweredOn = false;
+
+    void forceReinit() {
+        isPoweredOn = false;
+        // Delete the old I2C driver so powerOn() can reinstall it cleanly
+        i2c_driver_delete((i2c_port_t)I2C_MASTER_NUM);
+        ESP_LOGW(TAG, "Forcing sensor re-initialization...");
+    }
+
     void powerOn()
     {
-        static bool isPoweredOn = false;
         if (isPoweredOn) return;
         isPoweredOn = true;
 
@@ -71,10 +79,12 @@ namespace SensorManager
         ESP_LOGI(TAG, "I2C scan complete: %d device(s) found.", devicesFound);
 
         // Initialize sensors
-        if (!MAX30102::init()) {
-            ESP_LOGE(TAG, "MAX30102 initialization failed!");
+        // MAX30205 first — it's the simplest and most sensitive to bus state.
+        // The MAX30101 soft reset can temporarily disrupt the bus if done first.
+        if (!MAX30205::init()) {
+            ESP_LOGE(TAG, "MAX30205 body temperature initialization failed!");
         } else {
-            ESP_LOGI(TAG, "MAX30102 initialized successfully.");
+            ESP_LOGI(TAG, "MAX30205 body temperature initialized successfully.");
         }
 
         if (!LSM6DSOX::init()) {
@@ -89,10 +99,11 @@ namespace SensorManager
             ESP_LOGI(TAG, "TinyGSR (TLA2022) initialized successfully.");
         }
 
-        if (!MAX30205::init()) {
-            ESP_LOGE(TAG, "MAX30205 body temperature initialization failed!");
+        // MAX30101 last — its soft reset can momentarily disrupt the I2C bus
+        if (!MAX30101::init()) {
+            ESP_LOGE(TAG, "MAX30101 initialization failed!");
         } else {
-            ESP_LOGI(TAG, "MAX30205 body temperature initialized successfully.");
+            ESP_LOGI(TAG, "MAX30101 initialized successfully.");
         }
     }
 
@@ -131,45 +142,22 @@ namespace SensorManager
         // ---------------------------------------------------------
         // DIAGNOSTIC: Full I2C Bus Scan
         // ---------------------------------------------------------
-        ESP_LOGI(TAG, "┌── I2C FULL BUS SCAN ─────────────────────");
-        int foundCount = 0;
-        for (uint8_t addr = 0x03; addr <= 0x77; addr++) {
-            i2c_cmd_handle_t cmd = i2c_cmd_link_create();
-            i2c_master_start(cmd);
-            i2c_master_write_byte(cmd, (addr << 1) | I2C_MASTER_WRITE, true);
-            i2c_master_stop(cmd);
-            esp_err_t probe = i2c_master_cmd_begin((i2c_port_t)I2C_MASTER_NUM, cmd, pdMS_TO_TICKS(50));
-            i2c_cmd_link_delete(cmd);
-
-            if (probe == ESP_OK) {
-                foundCount++;
-                const char* name = "Unknown Device";
-                if (addr == 0x6A) name = "LSM6DSOX (Low)";
-                else if (addr == 0x6B) name = "LSM6DSOX (High)";
-                else if (addr == 0x48) name = "MAX30205 (Temp)";
-                else if (addr == 0x49) name = "TLA2022 (GSR)";
-                else if (addr == 0x57) name = "MAX30102 (PPG)";
-                
-                ESP_LOGI(TAG, "│ [DETECTED] 0x%02X -> %s", addr, name);
-            }
-        }
-        if (foundCount == 0) {
-            ESP_LOGW(TAG, "│ NO I2C DEVICES DETECTED!");
-        }
-        ESP_LOGI(TAG, "└──────────────────────────────────────────");
+        // Removed: Scanning the I2C bus on every reading can disrupt 
+        // the bus state and cause intermittent "clear bus error" and 
+        // "Failed to read data" errors on the LSM6DSOX and other sensors.
         // ---------------------------------------------------------
 
-        // 1. Read MAX30102 (takes ~1 second)
-        MAX30102::MAX30102_Data maxData = MAX30102::readAndCalculate();
-        // vTaskDelay(pdMS_TO_TICKS(100)); // Simulate time taken
+        // 1. Read MAX30101 (takes ~1 second)
+        MAX30101::MAX30101_Data maxData = MAX30101::readAndCalculate();
 
-        ESP_LOGI(TAG, "┌── MAX30102 (Pulse Oximeter) ──────────────");
+        // Ensure thread-safe update
+        ESP_LOGI(TAG, "┌── MAX30101 (Pulse Oximeter) ──────────────");
         ESP_LOGI(TAG, "│ Heart Rate : %ld bpm (valid: %s)", maxData.heartRate, maxData.validHR ? "YES" : "NO");
         ESP_LOGI(TAG, "│ SpO2       : %ld %% (valid: %s)", maxData.spo2, maxData.validSPO2 ? "YES" : "NO");
         ESP_LOGI(TAG, "└──────────────────────────────────────────");
 
         // 2. Read LSM6DSOX (instantaneous I2C burst)
-        LSM6DSOX::LSM6DSOX_Data lsmData;
+        LSM6DSOX::LSM6DSOX_Data lsmData = {0, 0, 0, 0, 0, 0, 0}; // Initialize to zero so we don't print garbage on failure
         LSM6DSOX::readAll(&lsmData);
 
         ESP_LOGI(TAG, "┌── LSM6DSOX (6-DOF IMU) ──────────────────");
@@ -196,16 +184,37 @@ namespace SensorManager
         struct timeval tv;
         gettimeofday(&tv, NULL);
 
+        // Calculate total 3D acceleration magnitude
+        float accelMag = std::sqrt(std::pow(lsmData.accelX, 2) + std::pow(lsmData.accelY, 2) + std::pow(lsmData.accelZ, 2));
+
+        // Gravity is ~9.81 m/s^2. If the difference is > 1.0 m/s^2, the wrist is moving.
+        // BUT: if accelMag is near zero, the IMU failed to read — don't reject PPG data.
+        bool imuValid = (accelMag > 1.0f);  // At rest, accelMag ≈ 9.81. Zero means sensor failure.
+        bool isMoving = imuValid && (std::abs(accelMag - 9.81f) > 1.0f);
+
+        if (!imuValid) {
+            ESP_LOGW(TAG, "IMU read failure (accelMag=%.2f m/s²) — skipping motion rejection.", accelMag);
+            // If the IMU fails, it's likely the sensors browned out. Force re-init on the next cycle.
+            forceReinit();
+        } else if (isMoving) {
+            ESP_LOGW(TAG, "Motion detected (%.2f m/s²)! Rejecting PPG data.", accelMag);
+            maxData.validHR = 0;
+            maxData.validSPO2 = 0;
+            maxData.heartRate = 0;
+            maxData.spo2 = 0;
+        }
+
         // 5. Construct CSV
         if (outBuffer != nullptr && maxLen > 0) {
             snprintf(outBuffer, maxLen,
-                "%ld,%d,%.2f,%ld,%d,%ld,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f",
+                "%ld,%d,%.2f,%ld,%d,%ld,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%d",
                 (long)tv.tv_sec,
                 gsrValue, bodyTemp,
                 maxData.heartRate, maxData.validHR, maxData.spo2, maxData.validSPO2,
                 lsmData.accelX, lsmData.accelY, lsmData.accelZ,
                 lsmData.gyroX, lsmData.gyroY, lsmData.gyroZ,
-                lsmData.temp
+                lsmData.temp,
+                isMoving ? 1 : 0
             );
 
             ESP_LOGI(TAG, "Generated CSV Data:\n%s", outBuffer);

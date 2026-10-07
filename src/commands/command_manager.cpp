@@ -9,7 +9,7 @@
 #include "config.h"
 #include "power/power_manager.h"
 #include "sensors/sensor_manager.h"
-#include "sensors/max30102.h"
+#include "sensors/max30101.h"
 #include "../storage/storage_manager.h"
 
 #include "esp_log.h"
@@ -69,6 +69,8 @@ StatusCode CommandManager::executeCommand(const CommandPacket &packet,
       return StatusCode::BUSY;
     }
     collecting = true;
+    power.setSensorPower(true); // Turn ON sensor pin
+    
     patientId = 0; // Default
     if (packet.length >= sizeof(uint64_t)) {
       memcpy(&patientId, packet.payload, sizeof(uint64_t));
@@ -83,8 +85,13 @@ StatusCode CommandManager::executeCommand(const CommandPacket &packet,
     }
     collecting = false;
     transport.notifyStatus(collecting, patientId);
-    MAX30102::powerOff();
+    MAX30101::powerOff();
+    power.setSensorPower(false); // Turn OFF sensor pin
     ESP_LOGI(TAG, "Data collection stopped. PPG sensor turned off.");
+    
+    ESP_LOGI(TAG, "Automatically syncing collected data...");
+    StorageManager::streamData(transport); // Send data to device
+    
     return StatusCode::SUCCESS;
 
   case Command::SYNC_DATA:

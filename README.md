@@ -11,7 +11,7 @@ The firmware is built using **PlatformIO** and **ESP-IDF**, employing FreeRTOS f
 ### 1. Hardware & Sensors
 The system interfaces with multiple health and motion sensors over a shared I2C bus:
 - **BNO055 (IMU):** 9-DOF sensor providing Euler angles, Quaternions, Linear Acceleration, Gravity, and raw vector data. Features automatic calibration persistence.
-- **MAX30102 (PPG):** Optical sensor measuring Heart Rate (bpm) and Blood Oxygen saturation (SpO2) using Maxim's built-in algorithmic processing.
+- **MAX30101 (PPG):** Optical sensor measuring Heart Rate (bpm) and Blood Oxygen saturation (SpO2) using Maxim's built-in algorithmic processing.
 - **MAX30205 (Temperature):** Clinical-grade body temperature sensor.
 - **TLA2022 (ADC for GSR):** 12-bit ADC reading analog Galvanic Skin Response (GSR) data.
 
