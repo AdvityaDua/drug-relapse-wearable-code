@@ -280,9 +280,9 @@ class EndToEndWorkflowTest(TestCase):
                 'spo2': 98,
                 'validHR': 1,
                 'validSPO2': 1,
-                'bno055_euler_heading': 180.0 + i,
-                'bno055_euler_roll': 0.5,
-                'bno055_euler_pitch': -0.3,
+                'lsm6dsox_accel_x': 1.0 + i,
+                'lsm6dsox_accel_y': 0.5,
+                'lsm6dsox_accel_z': -0.3,
             }
             for i in range(5)
         ]

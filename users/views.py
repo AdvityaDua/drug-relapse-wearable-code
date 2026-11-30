@@ -1,4 +1,4 @@
-import random
+import secrets
 import logging
 from datetime import timedelta
 
@@ -10,6 +10,10 @@ from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework.throttling import AnonRateThrottle
+from rest_framework.pagination import PageNumberPagination
+from django.db.models import Q
+from django.db import transaction
 from rest_framework_simplejwt.views import TokenRefreshView as JWTTokenRefreshView
 
 from .models import PasswordResetOTP, Patient
@@ -30,6 +34,14 @@ logger = logging.getLogger(__name__)
 
 # OTP expires after 10 minutes
 OTP_EXPIRY_MINUTES = 10
+
+
+class AuthThrottle(AnonRateThrottle):
+    scope = "auth"
+
+
+class OTPThrottle(AnonRateThrottle):
+    scope = "otp"
 
 
 class RegisterView(APIView):
@@ -55,8 +67,11 @@ class RegisterView(APIView):
     """
 
     permission_classes = [AllowAny]
+    throttle_classes = [AuthThrottle]
 
     def post(self, request):
+        if not settings.ALLOW_DOCTOR_REGISTRATION:
+            return Response({'message': 'Registration is disabled.'}, status=status.HTTP_403_FORBIDDEN)
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
@@ -93,6 +108,7 @@ class LoginView(APIView):
     """
 
     permission_classes = [AllowAny]
+    throttle_classes = [AuthThrottle]
 
     def post(self, request):
         serializer = LoginSerializer(data=request.data)
@@ -180,6 +196,13 @@ class PatientListCreateView(APIView):
         if include_inactive != 'true':
             patients = patients.filter(is_active=True)
 
+        search = request.query_params.get('search', '').strip()
+        if search:
+            patients = patients.filter(Q(name__icontains=search) | Q(device_id__icontains=search))
+        if request.query_params.get('paginated', '').lower() == 'true':
+            paginator = PageNumberPagination()
+            page = paginator.paginate_queryset(patients, request, view=self)
+            return paginator.get_paginated_response(PatientSerializer(page, many=True).data)
         serializer = PatientSerializer(patients, many=True)
         return Response(serializer.data)
 
@@ -266,19 +289,22 @@ class ForgotPasswordView(APIView):
     """
 
     permission_classes = [AllowAny]
+    throttle_classes = [OTPThrottle]
 
     def post(self, request):
         serializer = ForgotPasswordSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         email = serializer.validated_data['email']
-        user = User.objects.get(email=email)
+        user = User.objects.filter(email__iexact=email).first()
+        if user is None:
+            return Response({'message': 'If the account exists, an OTP has been sent.'})
 
         # Invalidate any previous unused OTPs for this user
         PasswordResetOTP.objects.filter(user=user, is_used=False).update(is_used=True)
 
         # Generate a 6-digit OTP
-        code = f"{random.randint(0, 999999):06d}"
+        code = f"{secrets.randbelow(1000000):06d}"
 
         PasswordResetOTP.objects.create(user=user, code=code)
 
@@ -301,7 +327,7 @@ class ForgotPasswordView(APIView):
             # In development, the console email backend will print the OTP
 
         return Response(
-            {'message': 'OTP sent to your email.'},
+            {'message': 'If the account exists, an OTP has been sent.'},
             status=status.HTTP_200_OK,
         )
 
@@ -325,6 +351,7 @@ class VerifyOTPView(APIView):
     """
 
     permission_classes = [AllowAny]
+    throttle_classes = [OTPThrottle]
 
     def post(self, request):
         serializer = VerifyOTPSerializer(data=request.data)
@@ -376,6 +403,7 @@ class ResetPasswordView(APIView):
     """
 
     permission_classes = [AllowAny]
+    throttle_classes = [OTPThrottle]
 
     def post(self, request):
         serializer = ResetPasswordSerializer(data=request.data)
@@ -387,27 +415,17 @@ class ResetPasswordView(APIView):
 
         expiry_time = timezone.now() - timedelta(minutes=OTP_EXPIRY_MINUTES)
 
-        otp = PasswordResetOTP.objects.filter(
-            user__email=email,
-            code=code,
-            is_used=False,
-            created_at__gte=expiry_time,
-        ).first()
-
-        if otp is None:
-            return Response(
-                {'message': 'Invalid or expired OTP.'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        # Mark OTP as used
-        otp.is_used = True
-        otp.save(update_fields=['is_used'])
-
-        # Reset the password
-        user = otp.user
-        user.set_password(new_password)
-        user.save(update_fields=['password'])
+        with transaction.atomic():
+            otp = PasswordResetOTP.objects.select_for_update().filter(
+                user__email=email, code=code, is_used=False, created_at__gte=expiry_time,
+            ).first()
+            if otp is None:
+                return Response({'message': 'Invalid or expired OTP.'}, status=status.HTTP_400_BAD_REQUEST)
+            otp.is_used = True
+            otp.save(update_fields=['is_used'])
+            user = otp.user
+            user.set_password(new_password)
+            user.save(update_fields=['password'])
 
         return Response(
             {'message': 'Password reset successfully.'},
@@ -446,5 +464,5 @@ class ChangePasswordView(APIView):
         )
 
 
-# Re-export SimpleJWT's token refresh view
-TokenRefreshView = JWTTokenRefreshView
+class TokenRefreshView(JWTTokenRefreshView):
+    throttle_classes = [AuthThrottle]

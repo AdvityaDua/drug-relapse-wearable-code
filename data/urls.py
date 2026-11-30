@@ -1,5 +1,9 @@
 from django.urls import path
 
+from .study import SessionListView, SessionDetailView, ConsentListView, IngestionSyncView, DailySummaryView, ExportView, FollowUpListView, FollowUpDetailView
+from .dashboard import DashboardOverviewView, PatientDashboardView
+from .review import RecordListView, RecordDetailView, RecordReviewView, BatchRecordReviewView
+
 from .views import (
     DataCollectionDayView,
     DataCollectionDayDetailView,
@@ -11,6 +15,20 @@ from .views import (
 
 
 urlpatterns = [
+    path('patients/<int:patient_id>/follow-ups/', FollowUpListView.as_view()),
+    path('patients/<int:patient_id>/follow-ups/<int:pk>/', FollowUpDetailView.as_view()),
+    path('patients/<int:patient_id>/sessions/', SessionListView.as_view()),
+    path('patients/<int:patient_id>/sessions/<int:pk>/', SessionDetailView.as_view()),
+    path('patients/<int:patient_id>/consent/', ConsentListView.as_view()),
+    path('patients/<int:patient_id>/ingestion-sync/', IngestionSyncView.as_view()),
+    path('patients/<int:patient_id>/daily-summary/', DailySummaryView.as_view()),
+    path('patients/<int:patient_id>/export/', ExportView.as_view()),
+    path('dashboard/', DashboardOverviewView.as_view(), name='dashboard-overview'),
+    path('patients/<int:patient_id>/dashboard/', PatientDashboardView.as_view(), name='patient-dashboard'),
+    path('patients/<int:patient_id>/records/', RecordListView.as_view(), name='record-list'),
+    path('patients/<int:patient_id>/records/batch-review/', BatchRecordReviewView.as_view(), name='record-batch-review'),
+    path('patients/<int:patient_id>/records/<int:record_id>/', RecordDetailView.as_view(), name='record-detail'),
+    path('patients/<int:patient_id>/records/<int:record_id>/review/', RecordReviewView.as_view(), name='record-review'),
     # All data routes are nested under a patient
     path('patients/<int:patient_id>/days/', DataCollectionDayView.as_view(), name='collection-days'),
     path('patients/<int:patient_id>/days/<int:pk>/', DataCollectionDayDetailView.as_view(), name='collection-day-detail'),

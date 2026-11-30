@@ -121,3 +121,72 @@ class SensorReading(models.Model):
 
     def __str__(self):
         return f"Reading(day={self.collection_day_id}, time={self.time})"
+
+
+class ReadingReview(models.Model):
+    """Current doctor review of a reading; sensor observations remain unchanged."""
+
+    class Status(models.TextChoices):
+        APPROVED = 'approved', 'Approved'
+        DECLINED = 'declined', 'Declined'
+
+    reading = models.OneToOneField(SensorReading, on_delete=models.CASCADE, related_name='review')
+    status = models.CharField(max_length=10, choices=Status.choices)
+    note = models.TextField(blank=True, default='')
+    reviewed_by = models.ForeignKey('users.User', on_delete=models.PROTECT, related_name='reading_reviews')
+    reviewed_at = models.DateTimeField()
+
+
+class ReadingReviewEvent(models.Model):
+    """Append-only history of explicit doctor decisions."""
+
+    reading = models.ForeignKey(SensorReading, on_delete=models.CASCADE, related_name='review_events')
+    status = models.CharField(max_length=10, choices=ReadingReview.Status.choices)
+    note = models.TextField(blank=True, default='')
+    reviewed_by = models.ForeignKey('users.User', on_delete=models.PROTECT, related_name='reading_review_events')
+    reviewed_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ['-reviewed_at', '-id']
+
+
+class IngestionGate(models.Model):
+    """Singleton used to serialize API reading inserts in commit order."""
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+
+
+class AssessmentSession(models.Model):
+    patient = models.ForeignKey('users.Patient', on_delete=models.CASCADE, related_name='assessment_sessions')
+    scheduled_date = models.DateField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    label = models.CharField(max_length=120)
+    context = models.JSONField(default=dict, blank=True)
+    created_by = models.ForeignKey('users.User', on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ConsentEvent(models.Model):
+    patient = models.ForeignKey('users.Patient', on_delete=models.CASCADE, related_name='consent_events')
+    status = models.CharField(max_length=16, choices=[('documented', 'Documented'), ('withdrawn', 'Withdrawn')])
+    protocol_version = models.CharField(max_length=80)
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    recorded_by = models.ForeignKey('users.User', on_delete=models.PROTECT)
+    note = models.TextField(blank=True, default='')
+
+
+class PatientAuditEvent(models.Model):
+    patient = models.ForeignKey('users.Patient', on_delete=models.PROTECT, related_name='audit_events')
+    actor = models.ForeignKey('users.User', null=True, on_delete=models.PROTECT)
+    action = models.CharField(max_length=100)
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+
+class ClinicalFollowUp(models.Model):
+    """A manually entered follow-up item; it does not send notifications."""
+    patient = models.ForeignKey('users.Patient', on_delete=models.CASCADE, related_name='follow_ups')
+    summary = models.CharField(max_length=255)
+    note = models.TextField(blank=True, default='')
+    state = models.CharField(max_length=16, choices=[('open', 'Open'), ('resolved', 'Resolved')], default='open')
+    created_by = models.ForeignKey('users.User', on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)

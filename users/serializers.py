@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -90,6 +91,9 @@ class LoginSerializer(serializers.Serializer):
                 {"email": "This account is deactivated."}
             )
 
+        if settings.REQUIRE_VERIFIED_DOCTORS and not user.is_verified:
+            raise serializers.ValidationError({'email': 'Account awaiting verification.'})
+
         attrs['user'] = user
         return attrs
 
@@ -116,7 +120,7 @@ class PatientSerializer(serializers.ModelSerializer):
     class Meta:
         model = Patient
         fields = [
-            'id', 'name', 'date_of_birth', 'gender',
+            'id', 'name', 'date_of_birth', 'study_start_date', 'gender',
             'device_id', 'substance_type', 'diagnosis_notes', 'notes',
             'is_active', 'created_at', 'updated_at',
         ]
@@ -146,14 +150,6 @@ class ForgotPasswordSerializer(serializers.Serializer):
     """
 
     email = serializers.EmailField()
-
-    def validate_email(self, value):
-        try:
-            User.objects.get(email=value)
-        except User.DoesNotExist:
-            raise serializers.ValidationError("No account found with this email.")
-        return value
-
 
 class VerifyOTPSerializer(serializers.Serializer):
     """

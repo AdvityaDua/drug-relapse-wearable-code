@@ -109,7 +109,7 @@ class DataCollectionDayDetailView(APIView):
     GET /api/data/patients/<patient_id>/days/<id>/
 
     Returns details of a specific collection day, including summary stats.
-    The patient must belong to the authenticated doctor.
+    The patient must be active.
 
     Requires: Authorization: Bearer <access_token>
 
@@ -167,8 +167,8 @@ class SensorUploadView(APIView):
     POST /api/data/patients/<patient_id>/upload/
 
     Bulk upload sensor readings linked to a DataCollectionDay.
-    Uses ignore_conflicts so re-syncing the same data is safe (idempotent).
-    The patient must belong to the authenticated doctor.
+    Multiple readings may have the same timestamp; retrying creates duplicates.
+    The patient must be active.
 
     Requires: Authorization: Bearer <access_token>
 
@@ -221,8 +221,9 @@ class SensorUploadView(APIView):
 
         return Response(
             {
-                'message': f"Successfully uploaded {len(created)} readings.",
-                'count': len(created),
+                'message': f"Successfully uploaded {created['inserted']} readings.",
+                'count': created['inserted'],
+                'duplicates': created['duplicates'],
             },
             status=status.HTTP_201_CREATED,
         )
@@ -235,7 +236,7 @@ class SensorSyncView(ListAPIView):
     Pull sensor readings after a given timestamp for a specific patient.
     Used by the mobile app to sync data it may have missed.
     Results are paginated (100 per page by default).
-    The patient must belong to the authenticated doctor.
+    The patient must be active.
 
     Requires: Authorization: Bearer <access_token>
 
@@ -282,7 +283,7 @@ class SensorLatestView(APIView):
 
     Returns the most recent sensor reading for a specific patient.
     Useful for dashboard quick-glance display.
-    The patient must belong to the authenticated doctor.
+    The patient must be active.
 
     Requires: Authorization: Bearer <access_token>
 

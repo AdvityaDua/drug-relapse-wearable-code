@@ -45,8 +45,7 @@ class Patient(models.Model):
     Represents a patient in the study. Patients do not have login credentials;
     they are managed entirely by their doctors through the app.
 
-    A patient can belong to multiple doctors (ManyToMany), supporting
-    shared care scenarios.
+    All authenticated doctors share access to active patient records.
     """
 
     GENDER_CHOICES = [
@@ -72,6 +71,7 @@ class Patient(models.Model):
         max_length=255,
         help_text="Patient's full name",
     )
+    study_start_date = models.DateField(null=True, blank=True, help_text='Confirmed study enrollment date; not inferred from account creation')
     date_of_birth = models.DateField(
         null=True, blank=True,
         help_text="Used for age-correlated ML analysis",

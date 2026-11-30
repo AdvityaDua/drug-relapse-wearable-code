@@ -1,7 +1,8 @@
 from rest_framework import serializers
+from django.db import transaction
 
 from users.models import Patient
-from .models import DataCollectionDay, SensorReading
+from .models import DataCollectionDay, SensorReading, IngestionGate
 
 
 class DataCollectionDaySerializer(serializers.ModelSerializer):
@@ -15,12 +16,17 @@ class DataCollectionDaySerializer(serializers.ModelSerializer):
     reading_count = serializers.IntegerField(read_only=True, required=False)
     patient = serializers.PrimaryKeyRelatedField(read_only=True)
     day = serializers.SerializerMethodField()
+    study_day = serializers.SerializerMethodField()
     device_id = serializers.CharField(required=False, allow_blank=True, allow_null=True)
 
     class Meta:
         model = DataCollectionDay
-        fields = ['id', 'patient', 'date', 'day', 'device_id', 'reading_count', 'created_at', 'updated_at']
+        fields = ['id', 'patient', 'date', 'day', 'study_day', 'device_id', 'reading_count', 'created_at', 'updated_at']
         read_only_fields = ['id', 'patient', 'day', 'created_at', 'updated_at']
+
+    def get_study_day(self, obj):
+        start = obj.patient.study_start_date
+        return (obj.date - start).days + 1 if start and obj.date else None
 
     def get_day(self, obj):
         if obj.patient and obj.patient.created_at and obj.date:
@@ -62,10 +68,7 @@ class BulkSensorUploadSerializer(serializers.Serializer):
         help_text="ID of the DataCollectionDay to link readings to",
     )
     readings = serializers.ListField(
-        child=serializers.DictField(),
-        min_length=1,
-        max_length=1000,
-        help_text="Array of sensor reading objects (max 1000 per request)",
+        child=serializers.DictField(), min_length=1, max_length=1000,
     )
 
     def validate_collection_day(self, value):
@@ -77,28 +80,30 @@ class BulkSensorUploadSerializer(serializers.Serializer):
         return day
 
     def validate_readings(self, readings):
-        """Validate each reading has a required 'time' field."""
-        errors = []
-        for i, reading in enumerate(readings):
-            if 'time' not in reading:
-                errors.append(f"Reading at index {i} is missing required 'time' field.")
+        allowed = {f.name for f in SensorReading._meta.concrete_fields} - {'id', 'collection_day', 'synced_at'}
+        validated = []
+        errors = {}
+        for index, reading in enumerate(readings):
+            unexpected = set(reading) - allowed
+            if unexpected:
+                errors[index] = {'non_field_errors': [f"Unknown or forbidden fields: {', '.join(sorted(unexpected))}"]}
+                continue
+            serializer = SensorReadingSerializer(data=reading)
+            if not serializer.is_valid():
+                errors[index] = serializer.errors
+            else:
+                validated.append(serializer.validated_data)
         if errors:
             raise serializers.ValidationError(errors)
-        return readings
+        return validated
 
     def create(self, validated_data):
-        collection_day = validated_data['collection_day']
-        readings = validated_data['readings']
-
-        # Build SensorReading objects linked to the collection day
-        reading_objects = [
-            SensorReading(collection_day=collection_day, **reading_data)
-            for reading_data in readings
-        ]
-
-        # Bulk create with ignore_conflicts for idempotent syncs
-        created = SensorReading.objects.bulk_create(
-            reading_objects,
-            ignore_conflicts=True,
-        )
-        return created
+        day = validated_data['collection_day']
+        # Serializing uploads for a day makes inserted and duplicate counts reliable.
+        with transaction.atomic():
+            IngestionGate.objects.select_for_update().get(pk=1)
+            DataCollectionDay.objects.select_for_update().get(pk=day.pk)
+            readings = validated_data['readings']
+            objects = [SensorReading(collection_day=day, **item) for item in readings]
+            SensorReading.objects.bulk_create(objects)
+        return {'inserted': len(objects), 'duplicates': 0}

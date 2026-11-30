@@ -1,3 +1,5 @@
+> **Current integration handoff:** See [TEAM_HANDOFF.md](./TEAM_HANDOFF.md) for newer behavior and setup; this document may contain legacy details.
+
 # API Contracts
 
 Complete API reference for the Drug Relapse Prevention Wearable Backend.
