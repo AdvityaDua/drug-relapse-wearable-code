@@ -30,8 +30,12 @@ SECRET_KEY = os.getenv('DJANGO_SECRET_KEY', '')
 if not SECRET_KEY:
     if not DEBUG:
         raise RuntimeError('DJANGO_SECRET_KEY is required when DJANGO_DEBUG is false')
+    
     SECRET_KEY = 'django-insecure-local-development-only-change-me'
 ALLOWED_HOSTS = [host.strip() for host in os.getenv('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',') if host.strip()]
+# Keep the production domain available even if the environment variable is misconfigured.
+if 'backend.wearable.advitya-dua.dev' not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append('backend.wearable.advitya-dua.dev')
 ALLOW_DOCTOR_REGISTRATION = os.getenv('ALLOW_DOCTOR_REGISTRATION', 'true' if DEBUG else 'false').lower() == 'true'
 REQUIRE_VERIFIED_DOCTORS = os.getenv('REQUIRE_VERIFIED_DOCTORS', 'false' if DEBUG else 'true').lower() == 'true'
 SECURE_SSL_REDIRECT = not DEBUG
