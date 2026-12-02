@@ -1,6 +1,6 @@
 from django.urls import path
 
-from .operations import DoctorVerificationView
+from .operations import DoctorVerificationView, NurseCreateView
 
 from .views import (
     RegisterView,
@@ -17,6 +17,7 @@ from .views import (
 
 
 urlpatterns = [
+    path('admin/nurses/', NurseCreateView.as_view()),
     path('admin/doctors/<int:doctor_id>/verification/', DoctorVerificationView.as_view()),
     path('register/', RegisterView.as_view(), name='auth-register'),
     path('login/', LoginView.as_view(), name='auth-login'),

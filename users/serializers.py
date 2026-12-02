@@ -117,10 +117,17 @@ class PatientSerializer(serializers.ModelSerializer):
     Full CRUD serializer for Patient records.
     """
 
+    def get_fields(self):
+        fields = super().get_fields()
+        request = self.context.get('request')
+        if request and request.user.is_authenticated and request.user.role == 'nurse':
+            return {key: value for key, value in fields.items() if key in ('id', 'name', 'admission_date')}
+        return fields
+
     class Meta:
         model = Patient
         fields = [
-            'id', 'name', 'date_of_birth', 'study_start_date', 'gender',
+            'id', 'name', 'date_of_birth', 'study_start_date', 'admission_date', 'gender',
             'device_id', 'substance_type', 'diagnosis_notes', 'notes',
             'is_active', 'created_at', 'updated_at',
         ]

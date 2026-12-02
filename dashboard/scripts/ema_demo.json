@@ -1,0 +1,12 @@
+{
+  "title": "Daily Wellbeing Check-in",
+  "instructions": "Ask the patient about how they are feeling today and record their answers. This form is for demonstrating the workflow; study questions and schedule require clinical approval.",
+  "study_days": [1, 5, 9, 15, 21],
+  "questions": [
+    {"id": "wellbeing", "label": "How would you rate your overall wellbeing right now? (0 = very poor, 5 = very good)", "type": "range", "min": 0, "max": 5, "required": true},
+    {"id": "craving", "label": "How strong is your urge to use a substance right now? (0 = none, 5 = very strong)", "type": "range", "min": 0, "max": 5, "required": true},
+    {"id": "sleep", "label": "How did you sleep last night?", "type": "single", "options": ["Very well", "Well", "Neither well nor poorly", "Poorly", "Very poorly", "Prefer not to say"], "required": true},
+    {"id": "feelings", "label": "Which of these feelings are you experiencing right now? Select all that apply.", "type": "multiple", "options": ["Calm", "Anxious", "Sad", "Irritable", "Hopeful", "Tired", "None of these"], "required": false},
+    {"id": "notes", "label": "Is there anything else you would like the care team to know?", "type": "short", "required": false}
+  ]
+}

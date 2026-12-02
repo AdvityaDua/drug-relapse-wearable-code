@@ -14,6 +14,8 @@ class DataCollectionDaySerializer(serializers.ModelSerializer):
     """
 
     reading_count = serializers.IntegerField(read_only=True, required=False)
+    approved_count = serializers.IntegerField(read_only=True, required=False)
+    declined_count = serializers.IntegerField(read_only=True, required=False)
     patient = serializers.PrimaryKeyRelatedField(read_only=True)
     day = serializers.SerializerMethodField()
     study_day = serializers.SerializerMethodField()
@@ -21,7 +23,7 @@ class DataCollectionDaySerializer(serializers.ModelSerializer):
 
     class Meta:
         model = DataCollectionDay
-        fields = ['id', 'patient', 'date', 'day', 'study_day', 'device_id', 'reading_count', 'created_at', 'updated_at']
+        fields = ['id', 'patient', 'date', 'day', 'study_day', 'device_id', 'reading_count', 'approved_count', 'declined_count', 'created_at', 'updated_at']
         read_only_fields = ['id', 'patient', 'day', 'created_at', 'updated_at']
 
     def get_study_day(self, obj):

@@ -190,3 +190,27 @@ class ClinicalFollowUp(models.Model):
     created_by = models.ForeignKey('users.User', on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+
+class EMAForm(models.Model):
+    title = models.CharField(max_length=160)
+    instructions = models.TextField(blank=True, default='')
+    questions = models.JSONField()
+    study_days = models.JSONField()
+    active = models.BooleanField(default=True)
+    created_by = models.ForeignKey('users.User', on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class EMAResponse(models.Model):
+    form = models.ForeignKey(EMAForm, on_delete=models.PROTECT, related_name='responses')
+    patient = models.ForeignKey('users.Patient', on_delete=models.PROTECT, related_name='ema_responses')
+    scheduled_day = models.PositiveIntegerField()
+    scheduled_date = models.DateField()
+    answers = models.JSONField()
+    conducted_at = models.DateTimeField()
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    recorded_by = models.ForeignKey('users.User', on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['form', 'patient', 'scheduled_day'], name='unique_ema_form_patient_day')]
