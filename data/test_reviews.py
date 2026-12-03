@@ -59,3 +59,30 @@ class RecordReviewTests(TestCase):
         self.assertEqual(self.client.post(self.detail + 'review/', {'status': 'approved'}, format='json').status_code, 404)
         self.client.force_authenticate(None)
         self.assertEqual(self.client.get(self.url).status_code, 401)
+
+    def test_review_entire_day_including_more_than_batch_limit(self):
+        SensorReading.objects.bulk_create([
+            SensorReading(collection_day=self.day, time=1000 + i) for i in range(501)
+        ])
+        url = f'/api/data/patients/{self.patient.pk}/days/{self.day.pk}/review/'
+        result = self.client.post(url, {'status': 'approved', 'note': 'Complete day'}, format='json')
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.data['updated'], 503)
+        self.assertEqual(ReadingReviewEvent.objects.count(), 503)
+        day = self.client.get(f'/api/data/patients/{self.patient.pk}/days/').data[0]
+        self.assertEqual(day['approved_count'], 503)
+        SensorReading.objects.create(collection_day=self.day, time=9999)
+        day = self.client.get(f'/api/data/patients/{self.patient.pk}/days/').data[0]
+        self.assertEqual(day['reading_count'] - day['approved_count'] - day['declined_count'], 1)
+        result = self.client.post(url, {'status': 'declined'}, format='json')
+        self.assertEqual(result.data['updated'], 504)
+        self.assertEqual(ReadingReviewEvent.objects.count(), 1007)
+
+    def test_day_review_rejects_wrong_patient_empty_and_invalid(self):
+        other = Patient.objects.create(name='Other')
+        url = f'/api/data/patients/{other.pk}/days/{self.day.pk}/review/'
+        self.assertEqual(self.client.post(url, {'status': 'approved'}, format='json').status_code, 404)
+        empty = DataCollectionDay.objects.create(patient=other, date='2026-01-02')
+        url = f'/api/data/patients/{other.pk}/days/{empty.pk}/review/'
+        self.assertEqual(self.client.post(url, {'status': 'approved'}, format='json').status_code, 400)
+        self.assertEqual(self.client.post(url, {'status': 'pending'}, format='json').status_code, 400)

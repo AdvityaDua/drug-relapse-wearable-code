@@ -11,7 +11,8 @@ class User(AbstractUser):
     """
 
     ROLE_CHOICES = [
-        ('doctor', 'Doctor')
+        ('doctor', 'Doctor'),
+        ('nurse', 'Nursing staff'),
     ]
 
     email = models.EmailField(unique=True)
@@ -72,6 +73,7 @@ class Patient(models.Model):
         help_text="Patient's full name",
     )
     study_start_date = models.DateField(null=True, blank=True, help_text='Confirmed study enrollment date; not inferred from account creation')
+    admission_date = models.DateField(null=True, blank=True, help_text='Admission date used for EMA scheduling')
     date_of_birth = models.DateField(
         null=True, blank=True,
         help_text="Used for age-correlated ML analysis",

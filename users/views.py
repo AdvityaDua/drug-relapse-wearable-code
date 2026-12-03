@@ -202,8 +202,8 @@ class PatientListCreateView(APIView):
         if request.query_params.get('paginated', '').lower() == 'true':
             paginator = PageNumberPagination()
             page = paginator.paginate_queryset(patients, request, view=self)
-            return paginator.get_paginated_response(PatientSerializer(page, many=True).data)
-        serializer = PatientSerializer(patients, many=True)
+            return paginator.get_paginated_response(PatientSerializer(page, many=True, context={"request": request}).data)
+        serializer = PatientSerializer(patients, many=True, context={"request": request})
         return Response(serializer.data)
 
     def post(self, request):
@@ -212,7 +212,7 @@ class PatientListCreateView(APIView):
         patient = serializer.save()
 
         # Re-serialize to include the data in the response
-        response_serializer = PatientSerializer(patient)
+        response_serializer = PatientSerializer(patient, context={"request": request})
         return Response(response_serializer.data, status=status.HTTP_201_CREATED)
 
 
@@ -243,7 +243,7 @@ class PatientDetailView(APIView):
                 {'message': 'Patient not found.'},
                 status=status.HTTP_404_NOT_FOUND,
             )
-        serializer = PatientSerializer(patient)
+        serializer = PatientSerializer(patient, context={"request": request})
         return Response(serializer.data)
 
     def put(self, request, pk):

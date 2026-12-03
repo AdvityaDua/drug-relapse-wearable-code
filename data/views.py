@@ -1,4 +1,4 @@
-from django.db.models import Count, Min, Max
+from django.db.models import Count, Min, Max, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -97,7 +97,9 @@ class DataCollectionDayView(APIView):
         days = (
             DataCollectionDay.objects
             .filter(patient=patient)
-            .annotate(reading_count=Count('readings'))
+            .annotate(reading_count=Count('readings'),
+                      approved_count=Count('readings', filter=Q(readings__review__status='approved')),
+                      declined_count=Count('readings', filter=Q(readings__review__status='declined')))
             .order_by('-date')
         )
         serializer = DataCollectionDaySerializer(days, many=True)

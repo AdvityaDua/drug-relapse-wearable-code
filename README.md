@@ -142,3 +142,50 @@ See **[API_CONTRACTS.md](./API_CONTRACTS.md)** for the full API reference with r
 - **Soft-delete**: Patients are never hard-deleted — `DELETE` sets `is_active=False` to preserve data integrity.
 - **Idempotent syncs**: Collection days use `get_or_create`, sensor uploads use `ignore_conflicts` — safe to re-sync.
 - **JWT auth**: 7-day access tokens, 30-day refresh tokens with rotation.
+
+### ADARP historical research replay
+
+This feature is isolated from clinical patient records. The local demo holds one
+preselected 330-second window per participant (P102, P106, P108, P111, P112).
+“Load recording” reads the historical BVP, EDA, temperature and IBI streams
+from the extracted ADARP files, validates them, and stores the original samples
+in the research database. Loading the same window again replaces its samples.
+For the isolated local demo, loading a recording also creates or reuses a
+clearly labeled research example in Patients. Its Collection days and Sensor
+records tabs show the original E4 streams, paginated by sensor. These historical
+samples are not Nudge readings, do not enter clinical averages or review counts,
+and are not included in the clinical CSV export. Automatic creation is enabled
+only by `ADARP_CREATE_DEMO_PATIENTS` in local demo settings.
+
+“Run prediction” reads those stored samples, recomputes 42 features and passes
+the matching 15 selected features to the general TorchScript stress model. The
+server reports measured reading/validation, storage, extraction, model loading,
+and inference times. Model loading is cached after the first request.
+
+These are historical readings, not a live sensor stream; the feature window
+includes 30 seconds after its center. Data may overlap model training. The model
+produces a stress score, not a validated probability of relapse or a clinical
+assessment. The survey and outcome labels are never used as inference inputs.
+The paired general `.joblib` file supplies the feature manifest and scaler
+verification; it is not the participant-specific `.joblib` used by the former
+demo. Only load model files from trusted sources.
+
+Install project dependencies, including scikit-learn 1.7.2 and PyTorch. Keep
+`ema_stress_model.pt` and `ema_stress_model.joblib` in `../model_demo/` or set
+`ADARP_MODEL_DIR`. Extract the ADARP sensor dataset beneath
+`../model_demo/extracted/Sensor Data/Part 102C/` and the corresponding folders.
+Apply migrations and create the participant window index once:
+
+```sh
+python manage.py migrate
+python manage.py import_adarp_demo ../model_demo/extracted
+```
+
+For the isolated local research database, use
+`--settings=backend.adarp_local_settings` with these commands. On this
+workstation launch `./dashboard/scripts/start-adarp-demo.sh`, then open
+http://127.0.0.1:5176. The local demonstration account is
+`demo.clinician@example.test` / `NudgeTest2026!`. It only accesses the local
+demo database. Never expose the local settings or demo credentials publicly.
+
+Source: Sah et al., ADARP dataset, Zenodo DOI 10.5281/zenodo.6640290 (CC BY 4.0).

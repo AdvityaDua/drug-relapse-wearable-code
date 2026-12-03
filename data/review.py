@@ -8,7 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import ReadingReview, ReadingReviewEvent, SensorReading
+from .models import DataCollectionDay, ReadingReview, ReadingReviewEvent, SensorReading
 from .serializers import SensorReadingSerializer
 from .views import get_patient
 
@@ -173,3 +173,31 @@ class BatchRecordReviewView(APIView):
                 for record in records
             ])
         return Response({'updated': len(records), 'status': values['status'], 'reviewed_at': reviewed_at})
+
+
+class CollectionDayReviewView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, patient_id, pk):
+        patient = get_patient(patient_id)
+        if patient is None:
+            from rest_framework.exceptions import NotFound
+            raise NotFound('Patient not found.')
+        serializer = DecisionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        decision = serializer.validated_data
+        with transaction.atomic():
+            day = get_object_or_404(DataCollectionDay.objects.select_for_update(), pk=pk, patient=patient)
+            records = list(SensorReading.objects.select_for_update().filter(collection_day=day).order_by('id'))
+            if not records:
+                return Response({'detail': 'This day has no readings to review.'}, status=400)
+            reviewed_at = timezone.now()
+            for record in records:
+                ReadingReview.objects.update_or_create(reading=record, defaults={
+                    **decision, 'reviewed_by': request.user, 'reviewed_at': reviewed_at,
+                })
+            ReadingReviewEvent.objects.bulk_create([
+                ReadingReviewEvent(reading=record, **decision, reviewed_by=request.user, reviewed_at=reviewed_at)
+                for record in records
+            ], batch_size=500)
+        return Response({'updated': len(records), 'status': decision['status'], 'reviewed_at': reviewed_at})
