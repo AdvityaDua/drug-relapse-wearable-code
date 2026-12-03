@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .study import SessionListView, SessionDetailView, ConsentListView, IngestionSyncView, DailySummaryView, ExportView, FollowUpListView, FollowUpDetailView
+from .ema import EMAQuestionnaireListView, EMASubmissionView
 from .dashboard import DashboardOverviewView, PatientDashboardView
 from .review import RecordListView, RecordDetailView, RecordReviewView, BatchRecordReviewView
 
@@ -16,6 +17,8 @@ from .views import (
 
 
 urlpatterns = [
+    path('patients/<int:patient_id>/ema/questionnaires/', EMAQuestionnaireListView.as_view()),
+    path('patients/<int:patient_id>/ema/submissions/', EMASubmissionView.as_view()),
     path('patients/<int:patient_id>/follow-ups/', FollowUpListView.as_view()),
     path('patients/<int:patient_id>/follow-ups/<int:pk>/', FollowUpDetailView.as_view()),
     path('patients/<int:patient_id>/sessions/', SessionListView.as_view()),

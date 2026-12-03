@@ -1,3 +1,4 @@
+from .ema_schema import validate_questionnaire
 from django.db import models
 
 
@@ -202,3 +203,30 @@ class MobileUploadBatch(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['patient', 'batch_key'], name='unique_mobile_upload_batch')]
+
+
+class EMAQuestionnaire(models.Model):
+    """Versioned questionnaire definition assigned explicitly to patients."""
+    title = models.CharField(max_length=200)
+    version = models.CharField(max_length=64)
+    questions = models.JSONField(default=list, validators=[validate_questionnaire])
+    patients = models.ManyToManyField('users.Patient', related_name='ema_questionnaires', blank=True)
+    is_active = models.BooleanField(default=False)
+    available_to_all = models.BooleanField(default=False)
+
+    def __str__(self):
+        return f'{self.title} (v{self.version})'
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['title', 'version'], name='unique_ema_questionnaire_version')]
+
+
+class EMASubmission(models.Model):
+    submission_id = models.UUIDField(unique=True)
+    patient = models.ForeignKey('users.Patient', on_delete=models.PROTECT, related_name='ema_submissions')
+    questionnaire = models.ForeignKey(EMAQuestionnaire, on_delete=models.PROTECT, related_name='submissions')
+    questionnaire_snapshot = models.JSONField()
+    answers = models.JSONField()
+    completed_at = models.DateTimeField()
+    received_at = models.DateTimeField(auto_now_add=True)
+    recorded_by = models.ForeignKey('users.User', on_delete=models.PROTECT)

@@ -1,0 +1,234 @@
+{
+  "title": "Weekly Patient Self-Report",
+  "version": "1",
+  "questions": [
+    {
+      "id": "q1",
+      "label": "On a scale of 0–10, how strong is your urge to use right now?",
+      "type": "integer",
+      "required": false,
+      "min": 0,
+      "max": 10
+    },
+    {
+      "id": "q2",
+      "label": "Compared to last week, your craving is:",
+      "type": "single_choice",
+      "required": false,
+      "options": [
+        {
+          "value": "Much worse",
+          "label": "Much worse"
+        },
+        {
+          "value": "Slightly worse",
+          "label": "Slightly worse"
+        },
+        {
+          "value": "Same",
+          "label": "Same"
+        },
+        {
+          "value": "Slightly better",
+          "label": "Slightly better"
+        },
+        {
+          "value": "Much better",
+          "label": "Much better"
+        }
+      ]
+    },
+    {
+      "id": "q3",
+      "label": "What triggers your craving the most?",
+      "type": "single_choice",
+      "required": false,
+      "options": [
+        {
+          "value": "Boredom",
+          "label": "Boredom"
+        },
+        {
+          "value": "Stress",
+          "label": "Stress"
+        },
+        {
+          "value": "Memories",
+          "label": "Memories"
+        },
+        {
+          "value": "Seeing others use",
+          "label": "Seeing others use"
+        },
+        {
+          "value": "Emotional pain",
+          "label": "Emotional pain"
+        },
+        {
+          "value": "Nothing specific",
+          "label": "Nothing specific"
+        }
+      ]
+    },
+    {
+      "id": "q6",
+      "label": "What helps you resist the urge?",
+      "type": "text",
+      "required": false
+    },
+    {
+      "id": "q7",
+      "label": "How are you feeling right now?",
+      "type": "single_choice",
+      "required": false,
+      "options": [
+        {
+          "value": "Calm",
+          "label": "Calm"
+        },
+        {
+          "value": "Anxious",
+          "label": "Anxious"
+        },
+        {
+          "value": "Sad",
+          "label": "Sad"
+        },
+        {
+          "value": "Angry",
+          "label": "Angry"
+        },
+        {
+          "value": "Hopeful",
+          "label": "Hopeful"
+        },
+        {
+          "value": "Numb",
+          "label": "Numb"
+        },
+        {
+          "value": "Irritable",
+          "label": "Irritable"
+        }
+      ]
+    },
+    {
+      "id": "q8",
+      "label": "Rate your stress level today (0–10)",
+      "type": "integer",
+      "required": false,
+      "min": 0,
+      "max": 10
+    },
+    {
+      "id": "q9",
+      "label": "Rate your sadness or hopelessness today (0–10)",
+      "type": "integer",
+      "required": false,
+      "min": 0,
+      "max": 10
+    },
+    {
+      "id": "q11",
+      "label": "Do you feel lonely or disconnected from people around you?",
+      "type": "single_choice",
+      "required": false,
+      "options": [
+        {
+          "value": "Always",
+          "label": "Always"
+        },
+        {
+          "value": "Sometimes",
+          "label": "Sometimes"
+        },
+        {
+          "value": "Rarely",
+          "label": "Rarely"
+        },
+        {
+          "value": "Not at all",
+          "label": "Not at all"
+        }
+      ]
+    },
+    {
+      "id": "q12",
+      "label": "How well did you sleep this past week? (0 very poor – 10 excellent)",
+      "type": "integer",
+      "required": false,
+      "min": 0,
+      "max": 10
+    },
+    {
+      "id": "q14",
+      "label": "How do you feel when you wake up in the morning?",
+      "type": "single_choice",
+      "required": false,
+      "options": [
+        {
+          "value": "Tired",
+          "label": "Tired"
+        },
+        {
+          "value": "Fine",
+          "label": "Fine"
+        },
+        {
+          "value": "Energetic",
+          "label": "Energetic"
+        },
+        {
+          "value": "Anxious",
+          "label": "Anxious"
+        }
+      ]
+    },
+    {
+      "id": "q16",
+      "label": "Have you felt unusual heat or cold without reason?",
+      "type": "boolean",
+      "required": false
+    },
+    {
+      "id": "q20",
+      "label": "Have you experienced any withdrawal symptoms this week?",
+      "type": "boolean",
+      "required": false
+    },
+    {
+      "id": "q23",
+      "label": "How confident are you that you can stay clean after leaving rehab? (0–10)",
+      "type": "integer",
+      "required": false,
+      "min": 0,
+      "max": 10
+    },
+    {
+      "id": "q25",
+      "label": "Do you feel you have enough support outside rehab?",
+      "type": "single_choice",
+      "required": false,
+      "options": [
+        {
+          "value": "Yes",
+          "label": "Yes"
+        },
+        {
+          "value": "No",
+          "label": "No"
+        },
+        {
+          "value": "Unsure",
+          "label": "Unsure"
+        }
+      ]
+    },
+    {
+      "id": "q33",
+      "label": "What was the hardest moment this week?",
+      "type": "text",
+      "required": false
+    }
+  ]
+}
