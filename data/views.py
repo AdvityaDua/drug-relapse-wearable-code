@@ -349,3 +349,37 @@ class CollectionDayDownloadView(APIView):
         readings = SensorReading.objects.filter(collection_day=day).order_by('time')
         serializer = SensorReadingSerializer(readings, many=True)
         return Response(serializer.data)
+
+
+class IdempotentMobileUploadView(APIView):
+    """Atomically record an upload receipt with its validated readings."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, patient_id):
+        import hashlib
+        import json
+        from django.db import transaction
+        from .models import IngestionGate, MobileUploadBatch
+
+        patient = get_patient(patient_id)
+        if patient is None:
+            return Response({'message': 'Patient not found.'}, status=404)
+        batch_key = request.data.get('batch_key')
+        if not isinstance(batch_key, str) or not batch_key or len(batch_key) > 160:
+            return Response({'message': 'A batch key of up to 160 characters is required.'}, status=400)
+        payload = {'collection_day': request.data.get('collection_day'), 'readings': request.data.get('readings')}
+        digest = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(',', ':'), ensure_ascii=True).encode()).hexdigest()
+        with transaction.atomic():
+            IngestionGate.objects.select_for_update().get(pk=1)
+            receipt = MobileUploadBatch.objects.filter(patient=patient, batch_key=batch_key).first()
+            if receipt:
+                if receipt.payload_hash != digest:
+                    return Response({'message': 'Batch key already used for different data.'}, status=409)
+                return Response({'count': receipt.count, 'replayed': True})
+            serializer = BulkSensorUploadSerializer(data=payload)
+            serializer.is_valid(raise_exception=True)
+            if serializer.validated_data['collection_day'].patient_id != patient.pk:
+                return Response({'message': 'Collection day does not belong to this patient.'}, status=400)
+            created = serializer.save()
+            MobileUploadBatch.objects.create(patient=patient, batch_key=batch_key, payload_hash=digest, count=created['inserted'])
+        return Response({'count': created['inserted'], 'replayed': False}, status=201)

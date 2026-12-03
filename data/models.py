@@ -190,3 +190,15 @@ class ClinicalFollowUp(models.Model):
     created_by = models.ForeignKey('users.User', on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+
+class MobileUploadBatch(models.Model):
+    """Durable receipt for retry-safe mobile upload batches."""
+    patient = models.ForeignKey('users.Patient', on_delete=models.CASCADE)
+    batch_key = models.CharField(max_length=160)
+    payload_hash = models.CharField(max_length=64)
+    count = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['patient', 'batch_key'], name='unique_mobile_upload_batch')]
