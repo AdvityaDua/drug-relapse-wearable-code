@@ -292,7 +292,7 @@ class PatientDashboardScreen extends ConsumerWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 8),
                     _buildEmaCard(context, enabled: false),
                   ] else ...[
                     _buildSelectedPatientCard(context, selectedPatient),
@@ -355,7 +355,7 @@ class PatientDashboardScreen extends ConsumerWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 8),
                     _buildEmaCard(context),
                   ],
                 ],
