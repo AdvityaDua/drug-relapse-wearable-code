@@ -51,7 +51,32 @@ class EMATests(TestCase):
         new_patient = Patient.objects.create(name='New patient')
         listing = self.client.get(f'/api/data/patients/{new_patient.id}/ema/questionnaires/').data
         questionnaire = next(item for item in listing if item['title'] == 'Weekly Patient Self-Report')
-        payload = {**self.payload, 'questionnaire_id': questionnaire['id'], 'answers': {'q1': 4}}
+        payload = {**self.payload, 'questionnaire_id': questionnaire['id'], 'answers': {q['id']: (4 if q['type'] == 'integer' else True if q['type'] == 'boolean' else 'Example' if q['type'] == 'text' else q['options'][0]['value']) for q in questionnaire['questions']}}
         response = self.client.post(f'/api/data/patients/{new_patient.id}/ema/submissions/', payload, format='json')
         self.assertEqual(response.status_code, 201)
-        self.assertEqual(EMASubmission.objects.get().answers, {'q1': 4})
+        self.assertEqual(EMASubmission.objects.get().answers, payload['answers'])
+
+    def test_default_all_questions_required_and_old_definition_preserved(self):
+        self.client.force_authenticate(self.user)
+        listing = self.client.get(f'/api/data/patients/{self.patient.id}/ema/questionnaires/').data
+        questionnaire = next(item for item in listing if item['title'] == 'Weekly Patient Self-Report')
+        self.assertEqual(questionnaire['version'], '2')
+        self.assertTrue(all(q['required'] for q in questionnaire['questions']))
+        payload = {**self.payload, 'questionnaire_id': questionnaire['id'], 'answers': {'q1': 4}}
+        self.assertEqual(self.client.post(self.url, payload, format='json').status_code, 400)
+        previous = EMAQuestionnaire.objects.get(title='Weekly Patient Self-Report', version='1')
+        self.assertFalse(previous.is_active)
+        self.assertTrue(all(not q['required'] for q in previous.questions))
+
+    def test_existing_old_version_submission_can_be_retried(self):
+        self.client.force_authenticate(self.user)
+        previous = EMAQuestionnaire.objects.get(title='Weekly Patient Self-Report', version='1')
+        payload = {**self.payload, 'questionnaire_id': previous.id, 'answers': {'q1': 4}}
+        from django.utils.dateparse import parse_datetime
+        record = EMASubmission.objects.create(submission_id=payload['submission_id'], patient=self.patient,
+            questionnaire=previous, questionnaire_snapshot={'version': '1', 'questions': previous.questions},
+            answers=payload['answers'], completed_at=parse_datetime(payload['completed_at']), recorded_by=self.user)
+        response = self.client.post(self.url, payload, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['id'], record.id)
+        self.assertTrue(response.data['replayed'])
