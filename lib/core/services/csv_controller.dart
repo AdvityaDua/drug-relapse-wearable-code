@@ -5,9 +5,11 @@ import 'package:csv/csv.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../utils/ppg_smoother.dart';
 
 class CsvController extends Notifier<List<List<dynamic>>> {
   bool _headersAdded = false;
+  final PpgSmoother _ppgSmoother = PpgSmoother();
 
   @override
   List<List<dynamic>> build() {
@@ -24,12 +26,28 @@ class CsvController extends Notifier<List<List<dynamic>>> {
   Future<void> initializeSessionFile(String patientId, String sessionId) async {
     final file = await getSessionFile(patientId, sessionId);
     _headersAdded = false;
+    _ppgSmoother.reset();
     if (await file.exists()) {
       final csvString = await file.readAsString();
       final csvDecoder = Csv(dynamicTyping: true);
-      state = csvDecoder.decode(csvString);
-      if (state.isNotEmpty) {
+      final decodedRows = csvDecoder.decode(csvString);
+      
+      if (decodedRows.isNotEmpty) {
+        // Keep header row
+        final List<List<dynamic>> validRows = [decodedRows.first];
+        
+        // Filter out corrupted data rows (e.g. duplicate headers, invalid timestamps)
+        for (int i = 1; i < decodedRows.length; i++) {
+          final row = decodedRows[i];
+          if (row.isNotEmpty && int.tryParse(row[0].toString()) != null) {
+            validRows.add(row);
+          }
+        }
+        
+        state = validRows;
         _headersAdded = true;
+      } else {
+        state = [];
       }
     } else {
       state = [];
@@ -57,12 +75,41 @@ class CsvController extends Notifier<List<List<dynamic>>> {
 
     // Filter incoming rows
     List<List<dynamic>> rowsToAppend = [];
-    bool isFirstRowHeader = false;
+    
+    final fallbackHeaders = ['time', 'gsr', 'bodyTemp', 'hr', 'validHR', 'spo2', 'validSPO2', 'lsm6dsox_accel_x', 'lsm6dsox_accel_y', 'lsm6dsox_accel_z', 'lsm6dsox_gyro_x', 'lsm6dsox_gyro_y', 'lsm6dsox_gyro_z', 'lsm6dsox_temp'];
 
     // Check if the first row is a header
     final firstRow = incomingRows.first;
-    if (firstRow.contains('time') || firstRow.contains('timestamp')) {
+    bool isFirstRowHeader = false;
+    if (firstRow.isNotEmpty && num.tryParse(firstRow.first.toString()) == null) {
       isFirstRowHeader = true;
+    }
+
+    bool useOneToOneMapping = !isFirstRowHeader;
+    
+    // Legacy Firmware Bug Fix: If the header claims 34 columns but data only has 14
+    if (isFirstRowHeader && incomingRows.length > 1) {
+       final firstDataRow = incomingRows.firstWhere((r) => r.isNotEmpty && num.tryParse(r.first.toString()) != null, orElse: () => []);
+       if (firstDataRow.isNotEmpty && firstRow.length != firstDataRow.length) {
+          useOneToOneMapping = true;
+       }
+    }
+
+    // Target indices to map from incoming row to fallbackHeaders
+    List<int> dynamicIndices = [];
+    if (!useOneToOneMapping) {
+       for (String expectedHeader in fallbackHeaders) {
+          int index = firstRow.indexWhere((h) {
+             String cleanH = h.toString().trim().toLowerCase();
+             return cleanH == expectedHeader.toLowerCase() || 
+                    (cleanH == 'timestamp' && expectedHeader == 'time') ||
+                    cleanH.replaceAll('_', '') == expectedHeader.toLowerCase().replaceAll('_', '');
+          });
+          dynamicIndices.add(index);
+       }
+    } else {
+       // Assume ordered 14 columns
+       dynamicIndices = List.generate(fallbackHeaders.length, (index) => index);
     }
 
     // Determine starting index
@@ -70,27 +117,47 @@ class CsvController extends Notifier<List<List<dynamic>>> {
 
     // If file doesn't exist, we must write the header first
     if (!await file.exists()) {
-      if (isFirstRowHeader) {
-        rowsToAppend.add(firstRow);
-      } else {
-        // Fallback header if none provided by hardware
-        rowsToAppend.add(['time', 'gsr', 'bodyTemp', 'hr', 'validHR', 'spo2', 'validSPO2', 'bno055_euler_heading', 'bno055_euler_roll', 'bno055_euler_pitch', 'bno055_quat_w', 'bno055_quat_x', 'bno055_quat_y', 'bno055_quat_z', 'bno055_linear_x', 'bno055_linear_y', 'bno055_linear_z', 'bno055_gravity_x', 'bno055_gravity_y', 'bno055_gravity_z', 'bno055_accel_x', 'bno055_accel_y', 'bno055_accel_z', 'bno055_gyro_x', 'bno055_gyro_y', 'bno055_gyro_z', 'bno055_mag_x', 'bno055_mag_y', 'bno055_mag_z', 'bno055_temp', 'bno055_calib_sys', 'bno055_calib_gyro', 'bno055_calib_accel', 'bno055_calib_mag']);
-      }
+      rowsToAppend.add(fallbackHeaders);
     }
 
     for (int i = startIndex; i < incomingRows.length; i++) {
       final row = incomingRows[i];
       if (row.isEmpty) continue;
       
-      // First column is the timestamp
-      final timestamp = int.tryParse(row[0].toString());
-      if (timestamp != null) {
+      // Clean and parse the timestamp column (index 0)
+      final timestampStr = row[0].toString().replaceAll(RegExp(r'[^\d]'), '');
+      final timestamp = int.tryParse(timestampStr);
+
+      if (timestamp != null && timestamp > 0) {
         if (lastTimestamp == null || timestamp > lastTimestamp) {
-          rowsToAppend.add(row);
+          // Extract and clean only the targeted columns
+          List<dynamic> cleanRow = [];
+          for (int i = 0; i < dynamicIndices.length; i++) {
+             int idx = dynamicIndices[i];
+             String targetHeader = fallbackHeaders[i];
+             
+             if (idx >= 0 && idx < row.length) {
+                // Strip out garbage like '0lZ'
+                final valStr = row[idx].toString().replaceAll(RegExp(r'[^\d.\-]'), '');
+                num? val = num.tryParse(valStr);
+                
+                if (targetHeader == 'hr') {
+                   val = _ppgSmoother.smoothHR(val) ?? 0;
+                } else if (targetHeader == 'spo2') {
+                   val = _ppgSmoother.smoothSPO2(val) ?? 0;
+                } else {
+                   val = val ?? 0;
+                }
+                cleanRow.add(val);
+             } else {
+                cleanRow.add(0);
+             }
+          }
+          rowsToAppend.add(cleanRow);
         }
       } else {
-        // Fallback in case timestamp is not parseable but has data
-        rowsToAppend.add(row);
+        // Discard row: First column is not a valid timestamp (likely a duplicate header, corrupted chunk, or garbage)
+        print("[CSV] Discarding invalid row: ${row.isNotEmpty ? row[0] : 'empty'}");
       }
     }
 
@@ -123,8 +190,22 @@ class CsvController extends Notifier<List<List<dynamic>>> {
 
     // Refresh memory rows
     final allContent = await file.readAsString();
-    state = csvDecoder.decode(allContent);
-    _headersAdded = state.isNotEmpty;
+    final decodedRowsState = csvDecoder.decode(allContent);
+    
+    if (decodedRowsState.isNotEmpty) {
+      final List<List<dynamic>> validRows = [decodedRowsState.first];
+      for (int i = 1; i < decodedRowsState.length; i++) {
+        final row = decodedRowsState[i];
+        if (row.isNotEmpty && int.tryParse(row[0].toString()) != null) {
+          validRows.add(row);
+        }
+      }
+      state = validRows;
+      _headersAdded = true;
+    } else {
+      state = [];
+      _headersAdded = false;
+    }
 
     return true;
   }
@@ -171,6 +252,7 @@ class CsvController extends Notifier<List<List<dynamic>>> {
   void clear() {
     state = [];
     _headersAdded = false;
+    _ppgSmoother.reset();
   }
 
   Future<String> downloadCsv(String patientId, String sessionId) async {

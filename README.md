@@ -116,3 +116,13 @@ flutter_blue_plus ──► ESP32 Wearable
      ```bash
      flutter run --release
      ```
+
+### Backend integration
+
+This app uses the redesigned interface and defaults to `https://backend.wearable.advitya-dua.dev/api`. The backend must include the `mobile-upload` endpoint and migration `data.0009_mobileuploadbatch`. Patient data is shared between authenticated doctors, and deactivating a patient affects all doctors.
+
+Wearable sessions are saved locally; final sync uploads the complete saved file using retry-safe per-row receipt keys. Existing local sessions can be retried from Last Collections. The upload validates the CSV sensor fields against the current LSM6DSOX backend schema and does not erase cloud readings. Unsupported legacy sensor fields must be reviewed before upload. Simulated readings are not automatically uploaded.
+
+The patient dashboard provides access to recording review, assessments, consent-event records, and follow-ups. Consent-event entry does not replace signed consent or automatically restrict access. This app does not make clinical predictions.
+
+EMA submissions use a locally generated ID. Before sending, the app stores the pending request in the device's secure storage, scoped to the signed-in doctor and selected patient. If confirmation is lost or the app closes, reopening Collect EMA restores the locked request so it can be retried with the same ID. Unsubmitted answers are not saved before the first submission attempt. The backend must run the EMA migrations before use.

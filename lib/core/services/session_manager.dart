@@ -1,17 +1,37 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/patient.dart';
 import 'providers.dart';
+import 'data_service.dart';
 import '../constants/commands.dart';
+import 'auth_service.dart';
+import 'past_collections_provider.dart';
 
-enum SessionState { inactive, active, finished }
+enum DataCollectionState {
+  idle,
+  checkingConnection,
+  ready,
+  starting,
+  collecting,
+  stopping,
+  finalSync,
+  completed,
+  error
+}
 
-class SessionManager extends Notifier<SessionState> {
+class SessionManager extends Notifier<DataCollectionState> {
   Patient? currentPatient;
   String? sessionId;
   DateTime? startTime;
   DateTime? endTime;
+  
+
+  Duration? plannedDuration;
+  Duration? actualDuration;
+
   int syncCount = 0;
+  DateTime? lastSyncTime;
 
   Timer? _sessionTimer;
   Timer? _syncTimer;
@@ -21,68 +41,183 @@ class SessionManager extends Notifier<SessionState> {
   Completer<void>? _syncCompleter;
 
   @override
-  SessionState build() => SessionState.inactive;
+  DataCollectionState build() {
+    // Listen to connection state changes
+    ref.listen(connectionStateProvider, (previous, next) {
+      final isConnected = next.value ?? false;
+      _onConnectionChanged(isConnected);
+    });
+    return DataCollectionState.idle;
+  }
+
+  Future<void> _onConnectionChanged(bool isConnected) async {
+    if (isConnected) {
+      final bleService = ref.read(wearableServiceProvider);
+      final status = await bleService.readStatus();
+      if (status != null && status['isCollecting'] == true) {
+        final patientId = status['patientId'] as String?;
+        if (patientId != null) {
+          // Restore state
+          final patients = await ref.read(patientsListProvider.future);
+          final matchedPatient = patients.firstWhere((p) => p.id == patientId, orElse: () => Patient(id: patientId, name: 'Unknown (Restored)'));
+          
+          ref.read(patientProvider.notifier).setPatient(matchedPatient);
+          currentPatient = matchedPatient;
+          
+          if (state != DataCollectionState.collecting) {
+             state = DataCollectionState.collecting;
+             sessionId = DateTime.now().millisecondsSinceEpoch.toString();
+             startTime = DateTime.now();
+             
+             final isMock = bleService.isMock;
+             final syncInterval = isMock ? const Duration(seconds: 15) : const Duration(minutes: 15);
+             
+             _syncTimer?.cancel();
+             _syncTimer = Timer.periodic(syncInterval, (timer) async {
+               if (!isMock) syncCount++;
+               try {
+                 await synchronizeData(silent: true, isFinalSync: false);
+               } catch (_) {}
+             });
+             print("[SESSION] Restored collection state for patient: $patientId");
+          }
+        }
+      }
+    } else {
+      _syncTimer?.cancel();
+      print("[SESSION] Device disconnected, sync timer paused.");
+    }
+  }
+
+  void reset() {
+    state = DataCollectionState.idle;
+    plannedDuration = null;
+    actualDuration = null;
+    startTime = null;
+    endTime = null;
+    sessionId = null;
+    syncCount = 0;
+    lastSyncTime = null;
+    ref.read(csvControllerProvider.notifier).clear();
+  }
 
   void setPatient(Patient patient) {
     currentPatient = patient;
   }
 
-  Future<void> startSession() async {
-    if (currentPatient == null) throw Exception("No patient selected");
+  Future<void> startSession({Duration duration = const Duration(hours: 24), Patient? patient}) async {
+    state = DataCollectionState.starting;
+    
+    if (patient != null) {
+      currentPatient = patient;
+    }
+
+    if (currentPatient == null) {
+      state = DataCollectionState.error;
+      print("Failed to start session: No explicit valid patient provided.");
+      return;
+    }
+
+    plannedDuration = duration;
     sessionId = DateTime.now().millisecondsSinceEpoch.toString();
-    startTime = DateTime.now();
     syncCount = 0;
-    state = SessionState.active;
+    lastSyncTime = null;
 
-    // Initialize/clear the CSV file in CsvController for this session
-    await ref.read(csvControllerProvider.notifier).initializeSessionFile(currentPatient!.id, sessionId!);
+    final targetPatientId = currentPatient!.id;
+    final targetSessionId = sessionId!;
 
-    // Trigger an immediate initial sync so the CSV isn't empty
-    await synchronizeData(silent: true);
-    syncCount++;
+    try {
+      // Initialize/clear the CSV file in CsvController for this session
+      await ref.read(csvControllerProvider.notifier).initializeSessionFile(targetPatientId, targetSessionId);
 
-    final isMock = ref.read(bleServiceProvider).isMock;
-    final syncInterval = isMock ? const Duration(seconds: 15) : const Duration(minutes: 15);
+      final bleService = ref.read(wearableServiceProvider);
 
-    // 15-minute (or 15-second if mock) recurring sync timer
-    _syncTimer = Timer.periodic(syncInterval, (timer) async {
-      if (syncCount < 8 || isMock) { // allow infinite syncs in mock mode for testing
+      // Await start command confirmation
+      await bleService.writeCommand(BleCommands.startCollection, utf8.encode(targetPatientId));
+      
+      // Delay to ensure hardware is fully started
+      await Future.delayed(const Duration(milliseconds: 500));
+
+      startTime = DateTime.now();
+      state = DataCollectionState.collecting;
+
+      final isMock = bleService.isMock;
+      final syncInterval = isMock ? const Duration(seconds: 15) : const Duration(minutes: 15);
+
+      // 15-minute recurring sync timer
+      _syncTimer = Timer.periodic(syncInterval, (timer) async {
         if (!isMock) syncCount++;
         try {
-          await synchronizeData(silent: true);
+          await synchronizeData(silent: true, isFinalSync: false);
         } catch (_) {}
-      } else {
-        stopSession();
-      }
-    });
+      });
 
-    // 2-hour session timer
-    _sessionTimer = Timer(const Duration(hours: 2), () {
-      stopSession();
-    });
+      // Session auto-stop timer
+      _sessionTimer = Timer(plannedDuration!, () {
+        stopSession();
+      });
+      
+    } catch (e) {
+      state = DataCollectionState.error;
+      print("Failed to start session: $e");
+
+      // Clean up ONLY the failed session's CSV file and in-memory state if BLE or hardware start failed
+      try {
+        final csvController = ref.read(csvControllerProvider.notifier);
+        final failedFile = await csvController.getSessionFile(targetPatientId, targetSessionId);
+        if (await failedFile.exists()) {
+          await failedFile.delete();
+          print("[SESSION] Cleaned up failed session CSV file: ${failedFile.path}");
+        }
+        csvController.clear();
+      } catch (cleanupError) {
+        print("[SESSION] Cleanup error: $cleanupError");
+      }
+    }
   }
 
-  void stopSession() async {
-    state = SessionState.finished;
+  Future<void> stopSession() async {
+    if (state != DataCollectionState.collecting) return;
+    
+    state = DataCollectionState.stopping;
     endTime = DateTime.now();
+    actualDuration = endTime!.difference(startTime!);
+    
     _syncTimer?.cancel();
     _sessionTimer?.cancel();
 
-    final bleService = ref.read(bleServiceProvider);
+    final bleService = ref.read(wearableServiceProvider);
 
     try {
-      // 1. Send command 0x02 to the hardware
+      // Send command 0x02 to the hardware
       await bleService.writeCommand(BleCommands.stopCollection);
-
+      
+      state = DataCollectionState.finalSync;
       // Wait a short moment to let the hardware stop and settle
       await Future.delayed(const Duration(seconds: 1));
 
-      // 2. Perform final synchronization
-      await synchronizeData();
-    } catch (_) {}
+      // Perform final synchronization
+      final synced = await synchronizeData(isFinalSync: true);
+      if (!synced) {
+        state = DataCollectionState.error;
+        return;
+      }
+      state = DataCollectionState.completed;
+      
+      // Save to past collections
+      // Wait for backend to be updated then refresh the list
+      await Future.delayed(const Duration(milliseconds: 500));
+      ref.read(pastCollectionsProvider.notifier).refresh();
+
+      // Clear in-memory CSV state after session termination
+      ref.read(csvControllerProvider.notifier).clear();
+    } catch (e) {
+      state = DataCollectionState.error;
+      print("Failed to stop session: $e");
+    }
   }
 
-  Future<bool> synchronizeData({bool silent = false}) async {
+  Future<bool> synchronizeData({bool silent = false, bool isFinalSync = false}) async {
     if (currentPatient == null || sessionId == null) {
       print("[SYNC] synchronizeData() aborted: patient=${currentPatient?.id}, session=$sessionId");
       return false;
@@ -96,7 +231,7 @@ class SessionManager extends Notifier<SessionState> {
     _isSyncing = true;
     _syncCompleter = Completer<void>();
 
-    final bleService = ref.read(bleServiceProvider);
+    final bleService = ref.read(wearableServiceProvider);
     final csvController = ref.read(csvControllerProvider.notifier);
 
     final completer = Completer<String>();
@@ -107,13 +242,16 @@ class SessionManager extends Notifier<SessionState> {
 
     void finishSync(String reason) {
       if (!completer.isCompleted) {
-        // Strip the END_SYNC sentinel before completing
+        timeoutTimer?.cancel();
+        sub?.cancel();
+        
+        // Strip the END_SYNC sentinel and trailing content before completing
         String data = buffer.toString();
         if (data.contains('END_SYNC')) {
-          data = data.replaceAll('END_SYNC\n', '').replaceAll('END_SYNC', '');
+          final sentinelIndex = data.indexOf('END_SYNC');
+          data = data.substring(0, sentinelIndex);
         }
         print("[SYNC] Completing sync ($reason). Chunks received: $chunkCount, data length: ${data.length}");
-        sub?.cancel();
         completer.complete(data);
       }
     }
@@ -133,19 +271,14 @@ class SessionManager extends Notifier<SessionState> {
         chunkCount++;
         print("[SYNC] 📦 Chunk #$chunkCount received (${chunk.length} chars)");
         
-        // Check for END_SYNC sentinel
-        if (chunk.contains('END_SYNC')) {
-          // Add only the data before the sentinel
-          final sentinelIndex = chunk.indexOf('END_SYNC');
-          if (sentinelIndex > 0) {
-            buffer.write(chunk.substring(0, sentinelIndex));
-          }
-          timeoutTimer?.cancel();
+        buffer.write(chunk);
+
+        // Check accumulated buffer for END_SYNC sentinel (handles split sentinels across notifications)
+        if (buffer.toString().contains('END_SYNC')) {
           finishSync('END_SYNC sentinel received');
           return;
         }
-        
-        buffer.write(chunk);
+
         resetTimeout();
       });
 
@@ -164,7 +297,7 @@ class SessionManager extends Notifier<SessionState> {
 
       print("[SYNC] Raw CSV data received: ${rawCsvData.length} chars, ${rawCsvData.isEmpty ? 'EMPTY' : '${rawCsvData.split('\n').length} lines'}");
       if (rawCsvData.isNotEmpty) {
-        print("[SYNC] First 200 chars: ${rawCsvData.length > 200 ? rawCsvData.substring(0, 200) : rawCsvData}");
+        print("[SYNC] Readings received and stored locally.");
       }
 
       // 3. Append the new data to the existing CSV file, and
@@ -176,7 +309,33 @@ class SessionManager extends Notifier<SessionState> {
       );
 
       if (writeSucceeded) {
-        print("[SYNC] ✅ Sync completed successfully.");
+        lastSyncTime = DateTime.now();
+        print("[SYNC] ✅ Sync completed successfully locally.");
+        
+        if (isFinalSync && !bleService.isMock) {
+          print("[SYNC] Final sync requested. Uploading to cloud for patient ${currentPatient?.id}...");
+          final dataService = ref.read(dataServiceProvider);
+          final file = await csvController.getSessionFile(currentPatient!.id, sessionId!);
+          final uploadSuccess = await file.exists() && await dataService.uploadData(
+            await file.readAsString(),
+            patientId: currentPatient?.id,
+            collectionDate: startTime,
+            sessionId: sessionId,
+          );
+          
+          if (uploadSuccess) {
+             print("[SYNC] ☁️ Cloud sync completed successfully for patient ${currentPatient?.id}.");
+             if (currentPatient?.id != null) {
+               ref.invalidate(patientPastCollectionsProvider(currentPatient!.id));
+             }
+          } else {
+             print("[SYNC] Cloud sync failed; local CSV remains available for retry.");
+             return false;
+          }
+        } else {
+          print("[SYNC] Periodic sync - skipping cloud upload until session stops.");
+        }
+
         return true;
       } else {
         print("[SYNC] ⚠️ Sync completed but no new data was received from wearable.");
@@ -189,9 +348,11 @@ class SessionManager extends Notifier<SessionState> {
       timeoutTimer?.cancel();
       await sub?.cancel();
       _isSyncing = false;
-      _syncCompleter?.complete();
+      if (!(_syncCompleter?.isCompleted ?? true)) {
+        _syncCompleter?.complete();
+      }
     }
   }
 }
 
-final sessionManagerProvider = NotifierProvider<SessionManager, SessionState>(() => SessionManager());
+final sessionManagerProvider = NotifierProvider<SessionManager, DataCollectionState>(() => SessionManager());

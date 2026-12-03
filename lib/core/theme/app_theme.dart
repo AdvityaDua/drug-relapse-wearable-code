@@ -4,9 +4,9 @@ class AppTheme {
   static ThemeData get lightTheme {
     return ThemeData(
       colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFF1976D2), // Medical Blue
-        primary: const Color(0xFF1976D2),
-        secondary: const Color(0xFF26A69A), // Soft Teal
+        seedColor: const Color(0xFFC32A1F), // Medical Blue
+        primary: const Color(0xFFC32A1F),
+        secondary: const Color(0xFF1B2A47), // Deep Navy
         surface: const Color(0xFFF5F7FA), // Light, sterile background
         background: const Color(0xFFF5F7FA),
       ),
@@ -16,10 +16,10 @@ class AppTheme {
         centerTitle: true,
         elevation: 0,
         backgroundColor: Colors.white,
-        foregroundColor: Color(0xFF1976D2),
-        iconTheme: IconThemeData(color: Color(0xFF1976D2)),
+        foregroundColor: Color(0xFFC32A1F),
+        iconTheme: IconThemeData(color: Color(0xFFC32A1F)),
         titleTextStyle: TextStyle(
-          color: Color(0xFF1976D2),
+          color: Color(0xFFC32A1F),
           fontSize: 20,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.5,
