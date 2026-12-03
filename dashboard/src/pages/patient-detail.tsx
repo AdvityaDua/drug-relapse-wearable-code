@@ -25,6 +25,7 @@ import {
   Editor,
 } from "../components/common";
 import { PatientEditor } from "../components/patient-editor";
+import { ResearchRecording } from "../components/research-recording";
 import { Records } from "./records";
 import { PatientSummary } from "./patient-summary";
 import { StudyRecords } from "./study-records";
@@ -39,20 +40,35 @@ const tabs = [
   ["consent", "Consent"],
 ] as const;
 type Tab = (typeof tabs)[number][0];
-export function PatientDetail({ id }: { id: number }) {
-  const [tab, setTab] = useState<Tab>("summary");
+export function PatientDetail({
+  id,
+  initialTab = "summary",
+}: {
+  id: number;
+  initialTab?: Tab;
+}) {
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [edit, setEdit] = useState(false);
   const [archive, setArchive] = useState(false);
   const [exportPopulation, setExportPopulation] = useState("approved");
   const client = useQueryClient();
   useEffect(() => {
-    setTab("summary");
+    setTab(initialTab);
     setArchive(false);
     setEdit(false);
-  }, [id]);
+  }, [id, initialTab]);
   const query = useQuery({
     queryKey: ["patient", id],
     queryFn: () => get(`/api/auth/patients/${id}/`, patientSchema),
+  });
+  const research = useQuery({
+    queryKey: ["research-recording-presence", id],
+    queryFn: () =>
+      get(
+        `/api/data/patients/${id}/research-recording/`,
+        z.object({ recording: z.object({}).nullable() }),
+      ),
+    retry: false,
   });
   const exportMutation = useMutation({
     mutationFn: () =>
@@ -96,7 +112,12 @@ export function PatientDetail({ id }: { id: number }) {
               <Status value={patient.is_active ? "active" : "inactive"} />
             </div>
             <p className="muted">
-              Patient #{String(id).padStart(4, "0")} · Shared clinical record
+              Patient #{String(id).padStart(4, "0")} ·{" "}
+              {research.isLoading
+                ? "Patient record"
+                : research.data?.recording
+                  ? "Historical research example"
+                  : "Shared clinical record"}
             </p>
           </div>
         </div>
@@ -279,93 +300,100 @@ function CollectionDays({ id }: { id: number }) {
       ),
   });
   return (
-    <section className="panel">
-      <SectionHeader
-        title="Collection days"
-        description="Dates reported during data collection. Study day uses the confirmed enrollment date."
-        action={
-          <Button onClick={() => setAdd(true)}>
-            <Plus />
-            Add day
-          </Button>
-        }
-      />
-      {exporting.error && <ErrorState error={exporting.error} />}{" "}
-      {query.isLoading ? (
-        <Loading />
-      ) : query.error ? (
-        <ErrorState error={query.error} retry={query.refetch} />
-      ) : !query.data?.length ? (
-        <Empty
-          title="No collection days yet"
-          description="Create a collection day or wait for an upload from the companion app."
+    <>
+      <ResearchRecording id={id} />
+      <section className="panel">
+        <SectionHeader
+          title="Collection days"
+          description="Dates reported during data collection. Study day uses the confirmed enrollment date."
+          action={
+            <Button onClick={() => setAdd(true)}>
+              <Plus />
+              Add day
+            </Button>
+          }
         />
-      ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Day ID</th>
-                <th>Study day</th>
-                <th>Device</th>
-                <th>Readings</th>
-                <th>Download</th>
-              </tr>
-            </thead>
-            <tbody>
-              {query.data.map((day) => (
-                <tr key={day.id}>
-                  <td>
-                    <CalendarDays size={15} className="inline mr-2" />
-                    {date(day.date)}
-                  </td>
-                  <td>#{day.id}</td>
-                  <td>
-                    {day.study_day === null
-                      ? "Not enrolled"
-                      : `Day ${day.study_day}`}
-                  </td>
-                  <td className="mono">{day.device_id || "Not recorded"}</td>
-                  <td>{day.reading_count.toLocaleString()}</td>
-                  <td>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={exporting.isPending}
-                      onClick={() => exporting.mutate(day.id)}
-                    >
-                      <Download />
-                      JSON
-                    </Button>
-                  </td>
+        {exporting.error && <ErrorState error={exporting.error} />}{" "}
+        {query.isLoading ? (
+          <Loading />
+        ) : query.error ? (
+          <ErrorState error={query.error} retry={query.refetch} />
+        ) : !query.data?.length ? (
+          <Empty
+            title="No Nudge collection days yet"
+            description="Create a collection day or wait for an upload from the companion app."
+          />
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Day ID</th>
+                  <th>Study day</th>
+                  <th>Device</th>
+                  <th>Readings</th>
+                  <th>Download</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {add && (
-        <Editor
-          title="Add collection day"
-          fields={[
-            {
-              name: "date",
-              label: "Collection date",
-              type: "date",
-              required: true,
-            },
-            { name: "device_id", label: "Wearable device ID", maxLength: 100 },
-          ]}
-          schema={z.object({
-            date: z.string().min(1),
-            device_id: z.string().max(100),
-          })}
-          submit={(values) => write(`/api/data/patients/${id}/days/`, values)}
-          onClose={() => setAdd(false)}
-          label="Create day"
-        />
-      )}
-    </section>
+              </thead>
+              <tbody>
+                {query.data.map((day) => (
+                  <tr key={day.id}>
+                    <td>
+                      <CalendarDays size={15} className="inline mr-2" />
+                      {date(day.date)}
+                    </td>
+                    <td>#{day.id}</td>
+                    <td>
+                      {day.study_day === null
+                        ? "Not enrolled"
+                        : `Day ${day.study_day}`}
+                    </td>
+                    <td className="mono">{day.device_id || "Not recorded"}</td>
+                    <td>{day.reading_count.toLocaleString()}</td>
+                    <td>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={exporting.isPending}
+                        onClick={() => exporting.mutate(day.id)}
+                      >
+                        <Download />
+                        JSON
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {add && (
+          <Editor
+            title="Add collection day"
+            fields={[
+              {
+                name: "date",
+                label: "Collection date",
+                type: "date",
+                required: true,
+              },
+              {
+                name: "device_id",
+                label: "Wearable device ID",
+                maxLength: 100,
+              },
+            ]}
+            schema={z.object({
+              date: z.string().min(1),
+              device_id: z.string().max(100),
+            })}
+            submit={(values) => write(`/api/data/patients/${id}/days/`, values)}
+            onClose={() => setAdd(false)}
+            label="Create day"
+          />
+        )}
+      </section>
+    </>
   );
 }

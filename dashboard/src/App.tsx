@@ -13,6 +13,7 @@ import {
   FlaskConical,
   CalendarDays,
   MessageSquareText,
+  BrainCircuit,
 } from "lucide-react";
 import { get, tokens, clearSession } from "./lib/api";
 import { profileSchema } from "./lib/schemas";
@@ -24,6 +25,7 @@ import { Patients } from "./pages/patients";
 import { PatientDetail } from "./pages/patient-detail";
 import { Assistant } from "./pages/assistant";
 import { EMAForms, NursingWorkspace } from "./pages/ema";
+import { PredictionPage } from "./pages/predictions";
 import { SettingsPage } from "./pages/settings";
 function useRoute() {
   const [route, setRoute] = useState(
@@ -112,7 +114,7 @@ export default function App() {
         }}
       />
     );
-  const patientMatch = route.match(/^\/patients\/(\d+)$/);
+  const patientMatch = route.match(/^\/patients\/(\d+)(?:\/(days|records))?$/);
   const isPatient = route.startsWith("/patients");
   const isNurse = profile.data?.role === "nurse";
   const name = profile.data
@@ -123,9 +125,11 @@ export default function App() {
     ? "Patients"
     : route === "/settings"
       ? "Settings"
-      : route === "/assistant"
-        ? "Wellness assistant"
-        : "Overview";
+      : route === "/predictions"
+        ? "Predictions"
+        : route === "/assistant"
+          ? "Wellness assistant"
+          : "Overview";
   return (
     <div className="app-shell">
       <a
@@ -162,6 +166,7 @@ export default function App() {
           {[
             { href: "/overview", label: "Overview", Icon: LayoutDashboard },
             { href: "/patients", label: "Patients", Icon: UsersRound },
+            { href: "/predictions", label: "Predictions", Icon: BrainCircuit },
             {
               href: "/assistant",
               label: "Wellness assistant",
@@ -169,34 +174,36 @@ export default function App() {
             },
             { href: "/ema", label: "EMA forms", Icon: CalendarDays },
             { href: "/settings", label: "Settings", Icon: Settings2 },
-          ].filter(item => !isNurse || item.href === "/patients").map(({ href, label, Icon }) => (
-            <a
-              key={href}
-              href={`#${href}`}
-              className={
-                (href === "/patients" ? isPatient : route === href)
-                  ? "nav-item active"
-                  : "nav-item"
-              }
-              aria-current={
-                (href === "/patients" ? isPatient : route === href)
-                  ? "page"
-                  : undefined
-              }
-            >
-              <Icon size={18} />
-              {label}
-            </a>
-          ))}
+          ]
+            .filter((item) => !isNurse || item.href === "/patients")
+            .map(({ href, label, Icon }) => (
+              <a
+                key={href}
+                href={`#${href}`}
+                className={
+                  (href === "/patients" ? isPatient : route === href)
+                    ? "nav-item active"
+                    : "nav-item"
+                }
+                aria-current={
+                  (href === "/patients" ? isPatient : route === href)
+                    ? "page"
+                    : undefined
+                }
+              >
+                <Icon size={18} />
+                {label}
+              </a>
+            ))}
         </nav>
         <div className="sidebar-study">
           <FlaskConical size={20} />
           <h3>Research in progress</h3>
           <p>
-            AI predictions will be introduced after Rajindra data collection and
-            model validation.
+            Explore historical research data while clinical validation
+            continues.
           </p>
-          <span className="study-pill">Prediction unavailable</span>
+          <span className="study-pill">Research use only</span>
         </div>
         <div className="sidebar-user">
           <div className="avatar">{name[0]?.toUpperCase()}</div>
@@ -241,7 +248,8 @@ export default function App() {
           </div>
           <div className="topbar-right">
             <span>
-              <ShieldCheck size={15} /> {isNurse ? "Nursing access" : "Doctor access"}
+              <ShieldCheck size={15} />{" "}
+              {isNurse ? "Nursing access" : "Doctor access"}
             </span>
             <span className="avatar avatar-small">
               {name[0]?.toUpperCase()}
@@ -258,9 +266,20 @@ export default function App() {
           ) : route === "/ema" ? (
             <EMAForms />
           ) : patientMatch ? (
-            <PatientDetail id={Number(patientMatch[1])} />
+            <PatientDetail
+              id={Number(patientMatch[1])}
+              initialTab={
+                patientMatch[2] === "days"
+                  ? "days"
+                  : patientMatch[2] === "records"
+                    ? "records"
+                    : "summary"
+              }
+            />
           ) : route === "/patients" ? (
             <Patients />
+          ) : route === "/predictions" ? (
+            <PredictionPage />
           ) : route === "/assistant" ? (
             <Assistant />
           ) : route === "/settings" ? (

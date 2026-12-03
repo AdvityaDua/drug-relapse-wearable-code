@@ -232,8 +232,8 @@ export function Overview({ name }: { name: string }) {
                   Built for observation. Guided by clinical judgment.
                 </strong>
                 <p>
-                  AI prediction is unavailable while data collection at Rajindra
-                  and model validation are in progress.
+                  Clinical model validation and data collection at Rajindra are
+                  in progress.
                 </p>
               </div>
               <span>RESEARCH PHASE</span>

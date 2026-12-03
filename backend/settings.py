@@ -20,6 +20,7 @@ import os
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 load_dotenv()
+ADARP_MODEL_DIR = os.getenv("ADARP_MODEL_DIR", str(BASE_DIR.parent / "model_demo"))
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/

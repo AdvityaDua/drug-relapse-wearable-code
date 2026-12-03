@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .ema import Forms, PatientEMAs
+from .adarp_demo import ADARPDemo, ADARPImport, ADARPPatientRecording
 from .study import SessionListView, SessionDetailView, ConsentListView, IngestionSyncView, DailySummaryView, ExportView, FollowUpListView, FollowUpDetailView
 from .dashboard import DashboardOverviewView, PatientDashboardView
 from .review import RecordListView, RecordDetailView, RecordReviewView, BatchRecordReviewView, CollectionDayReviewView
@@ -16,6 +17,9 @@ from .views import (
 
 
 urlpatterns = [
+    path("research/adarp-demo/", ADARPDemo.as_view()),
+    path("research/adarp-demo/load/", ADARPImport.as_view()),
+    path("patients/<int:patient_id>/research-recording/", ADARPPatientRecording.as_view()),
     path("ema/forms/", Forms.as_view()),
     path("patients/<int:patient_id>/ema/", PatientEMAs.as_view()),
     path('patients/<int:patient_id>/follow-ups/', FollowUpListView.as_view()),

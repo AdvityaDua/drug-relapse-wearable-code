@@ -214,3 +214,17 @@ class EMAResponse(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['form', 'patient', 'scheduled_day'], name='unique_ema_form_patient_day')]
+
+
+class ADARPDemoWindow(models.Model):
+    """Historical public dataset examples, never linked to clinical patients."""
+    participant_id = models.PositiveSmallIntegerField()
+    center_epoch = models.PositiveBigIntegerField()
+    features = models.JSONField()
+    raw_signals = models.JSONField(null=True, blank=True)
+    demo_patient = models.OneToOneField("users.Patient", null=True, blank=True, on_delete=models.PROTECT, related_name="adarp_research_window")
+    source = models.CharField(max_length=80, default='ADARP Zenodo 6640290')
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['participant_id', 'center_epoch'], name='unique_adarp_demo_window')]
+        ordering = ['participant_id', 'center_epoch']
