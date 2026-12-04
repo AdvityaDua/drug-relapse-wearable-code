@@ -240,6 +240,7 @@ class PatientDashboardScreen extends ConsumerWidget {
                     const SizedBox(height: 24),
                     GridView.count(
                       crossAxisCount: 2,
+                      padding: EdgeInsets.zero,
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
                       crossAxisSpacing: 16,
@@ -292,17 +293,20 @@ class PatientDashboardScreen extends ConsumerWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 16),
                     _buildEmaCard(context, enabled: false),
                   ] else ...[
                     _buildSelectedPatientCard(context, selectedPatient),
-                    Wrap(spacing: 12, children: [
-                      OutlinedButton.icon(onPressed: () => context.push('/records'), icon: const Icon(Icons.fact_check_outlined), label: const Text('Review records')),
-                      OutlinedButton.icon(onPressed: () => context.push('/study'), icon: const Icon(Icons.assignment_outlined), label: const Text('Study records')),
+                    const SizedBox(height: 14),
+                    Row(children: [
+                      Expanded(child: _buildRecordsButton(context, 'Review records', Icons.fact_check_outlined, '/records')),
+                      const SizedBox(width: 12),
+                      Expanded(child: _buildRecordsButton(context, 'Study records', Icons.assignment_outlined, '/study')),
                     ]),
                     const SizedBox(height: 24),
                     GridView.count(
                       crossAxisCount: 2,
+                      padding: EdgeInsets.zero,
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
                       crossAxisSpacing: 16,
@@ -355,7 +359,7 @@ class PatientDashboardScreen extends ConsumerWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 16),
                     _buildEmaCard(context),
                   ],
                 ],
@@ -366,6 +370,23 @@ class PatientDashboardScreen extends ConsumerWidget {
       ),
     );
   }
+
+  Widget _buildRecordsButton(BuildContext context, String label, IconData icon, String route) =>
+      OutlinedButton(
+        onPressed: () => context.push(route),
+        style: OutlinedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          minimumSize: const Size(0, 44),
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 18),
+            const SizedBox(width: 6),
+            Text(label),
+          ]),
+        ),
+      );
 
   Widget _buildEmaCard(BuildContext context, {bool enabled = true}) => Material(
     color: const Color(0xFFFFF4E6), borderRadius: BorderRadius.circular(24),
